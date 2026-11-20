@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var status: StatusItemController!
     private var panel: PanelController!
     private var capture: CaptureController!
+    private var nags: NagScheduler!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -24,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.anchor = { [weak self] in self?.status.buttonFrame }
         capture = CaptureController(store: store)
         model.onCapture = { [weak self] in self?.capture.open() }
+        nags = NagScheduler(store: store, model: model, status: status, panel: panel)
+        model.onSnooze = { [weak self] item in item.id.map { self?.nags.snooze($0) } }
+        model.onItemsChanged = { [weak self] in self?.nags?.tick() }
+        nags.tick()
 
         let args = UserDefaults.standard
         if let text = args.string(forKey: "captureText") {

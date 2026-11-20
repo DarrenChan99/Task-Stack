@@ -25,6 +25,7 @@ final class AppModel {
     @ObservationIgnored private var clock: Timer?
     @ObservationIgnored var onCapture: () -> Void = {}
     @ObservationIgnored var onSnooze: (Item) -> Void = { _ in }
+    @ObservationIgnored var onItemsChanged: () -> Void = {}
 
     init(store: Store) {
         self.store = store
@@ -38,6 +39,7 @@ final class AppModel {
             guard let self else { return }
             self.items = items
             self.checks = Dictionary(grouping: rows, by: \.1).mapValues { Set($0.map(\.0)) }
+            self.onItemsChanged()
         }
         clock = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.now = .now }

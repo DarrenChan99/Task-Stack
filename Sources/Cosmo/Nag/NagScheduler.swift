@@ -1,0 +1,153 @@
+import AppKit
+import CosmoCore
+
+/// 30s timer + wake + data changes → NagEngine → banner / panel / takeover / decision card / icon.
+final class NagScheduler {
+    private let store: Store
+    private let model: AppModel
+    private let status: StatusItemController
+    private let panel: PanelController
+    private let banner = BannerNotifier()
+    private let takeover = TakeoverController()
+    private var timer: Timer?
+    private var ticking = false
+
+    init(store: Store, model: AppModel, status: StatusItemController, panel: PanelController) {
+        self.store = store
+        self.model = model
+        self.status = status
+        self.panel = panel
+        banner.onAction = { [weak self] id, action in
+            guard let self else { return }
+            switch action {
+            case "done": self.done(id)
+            case "snooze": self.snooze(id)
+            default: self.panel.show()
+            }
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: Debug.fast ? 1 : 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    var settings: NagSettings {
+        NagSettings(push: (try? store.setting("push")).flatMap(Double.init) ?? 1, timeScale: Debug.fast ? 1.0 / 60 : 1)
+    }
+
+    func tick() {
+        guard !ticking else { return }   // our own writes trigger the observer, which calls tick again
+        ticking = true
+        defer { ticking = false }
+        let now = Date.now
+        guard var items = try? store.activeItems() else { return }
+        let checked = (try? store.habitChecks(day: Store.dayKey(now))) ?? []
+        let actions = NagEngine.evaluate(items, checkedHabits: checked, now: now, settings: settings)
+
+        var deliveries: [(Int64, Delivery)] = []
+        try? store.db.write { db in
+            for action in actions {
+                switch action {
+                case let .update(id, level, next):
+                    try db.execute(sql: "UPDATE item SET nagLevel = ?, nextNagAt = ? WHERE id = ?", arguments: [level, next, id])
+                    if let i = items.firstIndex(where: { $0.id == id }) {
+                        items[i].nagLevel = level
+                        items[i].nextNagAt = next
+                    }
+                case let .deliver(id, d): deliveries.append((id, d))
+                }
+            }
+        }
+        for (id, delivery) in deliveries {
+            guard let item = items.first(where: { $0.id == id }) else { continue }
+            switch delivery {
+            case .banner: banner.post(item, now: now)
+            case .panel: panel.show(pin: true)
+            case .takeover: takeover.show(.takeover, item: item, workLeftMin: workLeft(items, now), actions: cardActions(id))
+            case .decision: takeover.show(.decision, item: item, workLeftMin: workLeft(items, now), actions: cardActions(id))
+            }
+        }
+        takeover.closeIfResolved(items)
+        updateIcon(items, now: now)
+    }
+
+    private func workLeft(_ items: [Item], _ now: Date) -> Int {
+        TodayGrouping.group(items, now: now).workLeftMin(checkedHabits: model.checkedToday)
+    }
+
+    private func updateIcon(_ items: [Item], now: Date) {
+        let level = NagEngine.iconLevel(items)
+        if level < 3 { panel.unpin() }
+        switch level {
+        case 0: status.set(.outline)
+        case 1: status.set(.dot)
+        case 2: status.set(.solid)
+        case 3: status.set(.alert)
+        default:
+            let due = items.filter { $0.nagLevel >= 4 && $0.completedAt == nil }.compactMap(\.dueAt).min() ?? now
+            status.set(.counter(minutes: max(0, Int(now.timeIntervalSince(due) / 60))))
+        }
+    }
+
+    // MARK: actions (banner, takeover, decision card, Today hover)
+
+    private func update(_ id: Int64, _ change: (Item) -> Item) {
+        guard let item = try? store.item(id) else { return }
+        try? store.save(change(item))
+        banner.clear(id)
+        tick()
+    }
+
+    func done(_ id: Int64) {
+        try? store.complete(id, at: .now)
+        banner.clear(id)
+        takeover.close()
+        tick()
+    }
+
+    func snooze(_ id: Int64) {
+        takeover.close()
+        update(id) { NagEngine.snooze($0, now: .now, settings: settings) }
+    }
+
+    private func cardActions(_ id: Int64) -> NagCardActions {
+        NagCardActions(
+            done: { [weak self] in self?.done(id) },
+            snooze: { [weak self] in self?.snooze(id) },
+            doItNow: { [weak self] in
+                guard let self else { return }
+                self.takeover.close()
+                self.update(id) { NagEngine.doItNow($0, now: .now, settings: self.settings) }
+                self.panel.show()
+            },
+            reschedule: { [weak self] date in
+                self?.takeover.close()
+                self?.update(id) { NagEngine.reschedule($0, to: date) }
+            },
+            split: { [weak self] in self?.split(id) },
+            drop: { [weak self] in
+                guard let self else { return }
+                self.takeover.close()
+                self.model.delete([id])
+                self.banner.clear(id)
+                self.panel.show()
+                self.tick()
+            })
+    }
+
+    /// ponytail: splits into two halves by estimate; the LLM will plan real sub-steps post-MVP.
+    private func split(_ id: Int64) {
+        guard let item = try? store.item(id) else { return }
+        takeover.close()
+        for part in 1...2 {
+            var piece = Item(kind: item.kind, title: "\(item.title) (\(part)/2)", notes: item.notes, isFocus: item.isFocus,
+                             estimateMin: max(5, item.estimateMin / 2), dueAt: item.dueAt, createdAt: .now)
+            try? store.insert(&piece)
+        }
+        model.delete([id])
+        panel.show()
+        tick()
+    }
+}
