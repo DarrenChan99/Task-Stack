@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = PanelController(content: PanelRootView(model: model))
         status = StatusItemController { [weak self] in self?.panel.toggle() }
         panel.anchor = { [weak self] in self?.status.buttonFrame }
+        model.onPanelHeight = { [weak self] in self?.panel.fit(height: $0) }
         capture = CaptureController(store: store)
         model.onCapture = { [weak self] in self?.capture.open() }
         nags = NagScheduler(store: store, model: model, status: status, panel: panel)
@@ -42,5 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.show()
             Debug.snapshotIfRequested(panel.panel)
         }
+    }
+
+    /// Opening Cosmo again from Applications, Spotlight or Finder while it's running shows the panel.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        panel.show()
+        return false
     }
 }

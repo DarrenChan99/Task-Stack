@@ -31,6 +31,7 @@ enum Fmt {
 
 struct TodayView: View {
     @Bindable var model: AppModel
+    @State private var contentH: CGFloat = 0
 
     var body: some View {
         let g = model.groups
@@ -62,7 +63,9 @@ struct TodayView: View {
                         }
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentH = $0 }
             }
+            .frame(idealHeight: contentH)  // the panel's ideal height includes the whole list
             BottomPill(model: model)
         }
     }

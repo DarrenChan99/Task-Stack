@@ -24,7 +24,7 @@ struct SettingsView: View {
                     HStack(spacing: 8) {
                         Text("Gentle").font(.system(size: 12)).foregroundStyle(Theme.meta).fixedSize()
                         Slider(value: $strength, in: 1...3).frame(width: 120).tint(Theme.text.opacity(0.8))
-                        Text("Max").font(.system(size: 12)).foregroundStyle(Theme.meta)
+                        Text("Max").font(.system(size: 12)).foregroundStyle(Theme.meta).fixedSize()
                     }
                 }
             }
@@ -33,7 +33,6 @@ struct SettingsView: View {
                     Toggle("", isOn: $launchAtLogin).toggleStyle(.switch).tint(Theme.green).labelsHidden()
                 }
             }
-            Spacer()
         }
         .foregroundStyle(Theme.text)
         .onAppear {

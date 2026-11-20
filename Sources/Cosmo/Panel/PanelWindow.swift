@@ -35,19 +35,23 @@ final class FloatingPanel: NSPanel {
     }
 }
 
-/// The 440×880 panel under the menu bar icon. Closes on outside click unless pinned (nag level 3).
+/// The panel under the menu bar icon: 440 wide, as tall as its content up to 880. Closes on outside click unless pinned (nag level 3).
 @Observable
 final class PanelController {
     static let size = NSSize(width: 440, height: 880)
     let panel = FloatingPanel(size: PanelController.size)
     private(set) var pinned = false
     private(set) var isOpen = false
+    @ObservationIgnored private var contentHeight = PanelController.size.height
     @ObservationIgnored var anchor: () -> NSRect? = { nil }
     @ObservationIgnored private var outsideClick: Any?
 
     init(content: some View) {
         panel.host(content)
     }
+
+    /// Tallest the panel may be on the active screen.
+    static var maxHeight: CGFloat { min(size.height, FloatingPanel.activeScreen.visibleFrame.height - 12) }
 
     func toggle() { isOpen && !pinned ? close() : show() }
 
@@ -68,6 +72,13 @@ final class PanelController {
 
     func unpin() { pinned = false }
 
+    /// Called by the root view with the height its content wants; keeps the top edge pinned under the menu bar.
+    func fit(height: CGFloat) {
+        guard height > 0, abs(height - contentHeight) >= 1 else { return }
+        contentHeight = height
+        if isOpen { position() }
+    }
+
     func close() {
         pinned = false
         isOpen = false
@@ -79,7 +90,7 @@ final class PanelController {
     private func position() {
         let screen = FloatingPanel.activeScreen
         let visible = screen.visibleFrame
-        let h = min(Self.size.height, visible.height - 12)
+        let h = min(contentHeight, Self.maxHeight)
         let a = anchor() ?? NSRect(x: visible.maxX - 40, y: visible.maxY, width: 0, height: 0)
         var x = a.midX - Self.size.width / 2
         x = min(max(x, visible.minX + 8), visible.maxX - Self.size.width - 8)

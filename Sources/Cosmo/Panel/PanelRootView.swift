@@ -17,7 +17,10 @@ struct PanelRootView: View {
             }
         }
         .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Ideal height, capped: independent of the window's size, so resizing the window can't feed back.
+        .frame(maxWidth: .infinity, maxHeight: PanelController.maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.onPanelHeight($0) }
         .background { AuroraBackground() }
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .cosmoGlass()

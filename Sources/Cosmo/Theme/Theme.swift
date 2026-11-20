@@ -18,7 +18,7 @@ enum Theme {
     static let dim = text.opacity(0.66)
     static let meta = text.opacity(0.62)
     static let stage = Color(hex: 0x0B0608)
-    static let glassTint = Color(hex: 0x1C1418, 0.56)
+    static let glassTint = Color(hex: 0x1C1418, 0.38)
     static let pillBG = Color(hex: 0x241E22, 0.82)
     static let hairline = Color.white.opacity(0.12)
 
@@ -27,33 +27,24 @@ enum Theme {
     }
 }
 
-/// `.aur` from Today.html: four blurred radial blobs on near-black.
+/// Crimson accent glow over the glass: two soft radial blobs, no opaque stage, so the Liquid Glass shows through.
 struct AuroraBackground: View {
-    private let blobs: [(x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat, color: Color)] = [
-        (0.18, 0.12, 0.45, 0.35, Color(red: 214 / 255, green: 38 / 255, blue: 66 / 255, opacity: 0.55)),
-        (0.88, 0.28, 0.40, 0.40, Color(red: 140 / 255, green: 22 / 255, blue: 70 / 255, opacity: 0.50)),
-        (0.40, 0.95, 0.60, 0.40, Color(red: 120 / 255, green: 14 / 255, blue: 38 / 255, opacity: 0.60)),
-        (0.70, 0.70, 0.30, 0.25, Color(red: 1, green: 90 / 255, blue: 80 / 255, opacity: 0.18)),
-    ]
-
     var body: some View {
         GeometryReader { g in
-            // CSS box is inset:-10%, so the gradient box is 120% of the view.
-            let w = g.size.width * 1.2, h = g.size.height * 1.2
+            let w = g.size.width, h = g.size.height
             ZStack {
-                Theme.stage
-                ForEach(blobs.indices, id: \.self) { i in
-                    let b = blobs[i]
-                    Circle()
-                        .fill(RadialGradient(colors: [b.color, b.color.opacity(0)], center: .center,
-                                             startRadius: 0, endRadius: w * b.rx * 0.7))
-                        .frame(width: w * b.rx * 2, height: w * b.rx * 2)
-                        .scaleEffect(x: 1, y: (h * b.ry) / (w * b.rx))
-                        .position(x: w * b.x - g.size.width * 0.1, y: h * b.y - g.size.height * 0.1)
-                }
+                blob(Color(red: 214 / 255, green: 38 / 255, blue: 66 / 255, opacity: 0.38), r: w * 0.55)
+                    .position(x: w * 0.1, y: min(h * 0.05, 40))
+                blob(Color(red: 150 / 255, green: 18 / 255, blue: 44 / 255, opacity: 0.32), r: w * 0.6)
+                    .position(x: w * 0.85, y: h)
             }
-            .blur(radius: 10)
         }
+        .allowsHitTesting(false)
+    }
+
+    private func blob(_ c: Color, r: CGFloat) -> some View {
+        Circle().fill(RadialGradient(colors: [c, c.opacity(0)], center: .center, startRadius: 0, endRadius: r))
+            .frame(width: r * 2, height: r * 2)
     }
 }
 
