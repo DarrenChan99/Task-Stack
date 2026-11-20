@@ -1,10 +1,12 @@
 import CosmoCore
 import SwiftUI
 
-enum Tab: String, CaseIterable { case today = "Today", week = "Week", month = "Month", stats = "Stats" }
+/// Month comes back with the Month view.
+enum Tab: String, CaseIterable { case today = "Today", week = "Week", stats = "Stats" }
 
 struct PanelRootView: View {
     @Bindable var model: AppModel
+    @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "tab")?.capitalized ?? "") ?? .today
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -13,7 +15,11 @@ struct PanelRootView: View {
             if model.showSettings {
                 SettingsView(model: model)
             } else {
-                TodayView(model: model)
+                switch tab {
+                case .today: TodayView(model: model)
+                case .week: WeekView(model: model)
+                case .stats: StatsView(model: model)
+                }
             }
         }
         .padding(18)
@@ -53,17 +59,29 @@ struct PanelRootView: View {
         }
     }
 
-    /// Week, Month and Stats are post-MVP: shown disabled.
+    @Namespace private var tabNS
+
     private var tabs: some View {
         HStack(spacing: 2) {
-            ForEach(Tab.allCases, id: \.self) { tab in
-                Text(tab.rawValue)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(tab == .today ? Theme.text : Theme.dim.opacity(0.5))
-                    .frame(maxWidth: .infinity).frame(height: 30)
-                    .background(tab == .today ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 9))
+            ForEach(Tab.allCases, id: \.self) { t in
+                Button { tab = t; model.showSettings = false } label: {
+                    Text(t.rawValue)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(t == tab ? Theme.text : Theme.dim)
+                        .frame(maxWidth: .infinity).frame(height: 30)
+                        .background {
+                            if t == tab {
+                                RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.12))
+                                    .matchedGeometryEffect(id: "tab", in: tabNS)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(t == tab ? .isSelected : [])
             }
         }
+        .animation(.spring(duration: 0.3, bounce: 0.15), value: tab)
         .padding(3)
         .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.06)))

@@ -57,9 +57,10 @@ struct TodayView: View {
                             VStack(spacing: 0) { ForEach(g.habits) { TaskRow(item: $0, model: model) } }
                         }
                     }
-                    if !g.comingUp.isEmpty {
+                    let upcoming = model.upcoming
+                    if !upcoming.isEmpty {
                         Section(icon: "calendar", tint: nil, name: "Coming up", total: nil) {
-                            VStack(spacing: 0) { ForEach(g.comingUp) { ComingUpLine(item: $0) } }
+                            VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, now: model.now) } }
                         }
                     }
                 }
@@ -300,23 +301,37 @@ private struct TaskRow: View {
     }
 }
 
-private struct ComingUpLine: View {
-    let item: Item
+/// Items show their estimate; calendar events are read-only with a calendar-colour dot and their time.
+struct ComingUpLine: View {
+    let row: UpcomingRow
+    let now: Date
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(Fmt.weekday(item.dueAt!)).font(Theme.mono(12)).foregroundStyle(Theme.meta).frame(width: 34, alignment: .leading)
-            Text(item.title).font(.system(size: 13)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-            Text(Fmt.estimate(item.estimateMin)).font(Theme.mono(12))
-                .foregroundStyle(item.estimateMin >= 60 ? Theme.amber : Theme.green)
+            let today = Calendar.current.isDate(row.date, inSameDayAs: now)
+            Text(today ? "Today" : Fmt.weekday(row.date)).font(Theme.mono(12)).foregroundStyle(Theme.meta)
+                .frame(width: 42, alignment: .leading)
+            if case .event(let e) = row {
+                Circle().fill(Color(hex: e.colorHex)).frame(width: 7, height: 7)
+            }
+            Text(row.title).font(.system(size: 13)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            switch row {
+            case .item(let item):
+                Text(Fmt.estimate(item.estimateMin)).font(Theme.mono(12))
+                    .foregroundStyle(item.estimateMin >= 60 ? Theme.amber : Theme.green)
+            case .event(let e):
+                Text(e.isAllDay ? "all day" : Fmt.time(e.start)).font(Theme.mono(12)).foregroundStyle(Theme.meta)
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// "Talk or type" · multi-select bar · undo toast.
+/// "Talk or type" add field · multi-select bar · undo toast.
 private struct BottomPill: View {
     @Bindable var model: AppModel
+    @State private var draft = ""
 
     var body: some View {
         Group {
@@ -342,16 +357,26 @@ private struct BottomPill: View {
                 .padding(.leading, 14).padding(6)
                 .card(999)
             } else {
-                Button { model.onCapture() } label: {
-                    HStack(spacing: 10) {
-                        Circle().fill(Theme.pink).frame(width: 9, height: 9)
-                        Text("Talk or type").font(.system(size: 13)).foregroundStyle(Theme.dim)
-                        Spacer()
+                // Typing here saves inline; the dot opens the dictation pill.
+                HStack(spacing: 10) {
+                    Button { model.onCapture() } label: {
+                        Circle().fill(Theme.pink).frame(width: 9, height: 9).frame(width: 20, height: 20).contentShape(Circle())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .contentShape(Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dictate")
+                    .help("Dictate (⌥Space)")
+                    TextField("", text: $draft, prompt: Text("Talk or type").foregroundStyle(Theme.dim))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .tint(Theme.pink)
+                        .onSubmit {
+                            let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { return }
+                            model.onAddText(text)
+                            draft = ""
+                        }
                 }
-                .buttonStyle(.plain)
+                .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 6)
                 .card(999)
             }
         }

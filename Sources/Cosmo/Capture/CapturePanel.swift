@@ -120,6 +120,11 @@ final class CaptureController {
         after(4.0) { self.close() }
     }
 
+    /// Typed into the panel's add field: same parse and save as the pill, no pill.
+    func save(_ text: String) {
+        do { _ = try service.capture(text) } catch { NSLog("Cosmo capture failed: \(error)") }
+    }
+
     func undo() {
         guard let logId else { return }
         _ = try? service.undo(logId: logId)

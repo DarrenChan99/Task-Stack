@@ -7,6 +7,7 @@ import AppKit
 /// -icon N          force menu bar icon state 0…4 (checks every state renders)
 /// -seed YES        insert sample items
 /// -openPanel YES   open the panel at launch
+/// -tab week|stats  start the panel on that tab
 /// -captureText S  open the capture pill in typing mode with S
 /// -snapshotTakeover PATH  same, for the first takeover/decision card
 /// -iconSheet PATH  render every menu bar icon state (×4, dark and light) to a PNG and quit

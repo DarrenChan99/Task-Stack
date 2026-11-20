@@ -14,6 +14,8 @@ final class AppModel {
     var selecting = false
     var toast: Toast?
     var showSettings = false
+    /// Calendar events from today through the Coming-up horizon (empty without calendar access).
+    var events: [CalendarEvent] = []
 
     struct Toast: Equatable {
         var text: String
@@ -28,6 +30,8 @@ final class AppModel {
     @ObservationIgnored var onItemsChanged: () -> Void = {}
     @ObservationIgnored var onPanelHeight: (CGFloat) -> Void = { _ in }
     @ObservationIgnored var onClosePanel: () -> Void = {}
+    /// Saves typed text through the same capture path as dictation.
+    @ObservationIgnored var onAddText: (String) -> Void = { _ in }
 
     init(store: Store) {
         self.store = store
@@ -51,6 +55,7 @@ final class AppModel {
     var todayKey: String { Store.dayKey(now) }
     var checkedToday: Set<Int64> { checks[todayKey] ?? [] }
     var groups: TodayGroups { TodayGrouping.group(items, now: now) }
+    var upcoming: [UpcomingRow] { Upcoming.merge(comingUp: groups.comingUp, events: events, now: now) }
 
     var mascotState: MascotState {
         let level = items.filter { $0.completedAt == nil }.map(\.nagLevel).max() ?? 0

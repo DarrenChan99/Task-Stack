@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onClosePanel = { [weak self] in if self?.panel.pinned == false { self?.panel.close() } }   // a pinned (L3) panel stays
         capture = CaptureController(store: store)
         model.onCapture = { [weak self] in self?.capture.open() }
+        model.onAddText = { [weak self] in self?.capture.save($0) }
         nags = NagScheduler(store: store, model: model, status: status, panel: panel)
         model.onSnooze = { [weak self] item in item.id.map { self?.nags.snooze($0) } }
         model.onItemsChanged = { [weak self] in self?.nags?.tick() }
