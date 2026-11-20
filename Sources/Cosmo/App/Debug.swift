@@ -5,6 +5,7 @@ import AppKit
 /// -db PATH         use a scratch database instead of ~/Library/Application Support/Cosmo/cosmo.sqlite
 /// -seed YES        insert sample items
 /// -openPanel YES   open the panel at launch
+/// -captureText S  open the capture pill in typing mode with S
 /// -snapshot PATH   render the open panel to a PNG and quit (for checking layout without screen access)
 enum Debug {
     static var fast: Bool { UserDefaults.standard.bool(forKey: "fast") }

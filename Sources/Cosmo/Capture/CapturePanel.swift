@@ -1,0 +1,158 @@
+import AppKit
+import CosmoCore
+import KeyboardShortcuts
+import SwiftUI
+
+extension KeyboardShortcuts.Name {
+    static let capture = Self("capture", default: .init(.space, modifiers: .option))
+}
+
+@Observable
+final class CaptureModel {
+    enum Phase { case listening, typing, saved, shrinking, chip }
+
+    var phase = Phase.listening
+    var text = ""
+    var levels = [Float](repeating: 0, count: 9)
+    var saved: ParsedCapture?
+    /// Last text the transcriber wrote; any other edit means the user typed.
+    @ObservationIgnored var transcript = ""
+
+    var tags: [String] {
+        text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : RuleParser.parse(text).tags(now: .now)
+    }
+
+    func push(level: Float) {
+        levels.removeFirst()
+        levels.append(level)
+    }
+}
+
+/// Bottom-center pill: listens on open, any keystroke or click switches to typing, Enter saves, Esc closes,
+/// ⌘Z or Undo reverses the capture while the chip is up.
+final class CaptureController {
+    static let size = NSSize(width: 340, height: 130)
+    let model = CaptureModel()
+    private let panel = FloatingPanel(size: CaptureController.size, level: .floating)
+    private let service: CaptureService
+    private let transcriber: Transcriber = AppleTranscriber()
+    private var keyMonitor: Any?
+    private var logId: Int64?
+    private var timers: [DispatchWorkItem] = []
+    var listenOnOpen = true
+
+    init(store: Store) {
+        service = CaptureService(store: store)
+        panel.hasShadow = false
+        panel.host(CaptureView(model: model, onSubmit: { [weak self] in self?.submit() },
+                               onUndo: { [weak self] in self?.undo() },
+                               onType: { [weak self] in self?.switchToTyping() }))
+        KeyboardShortcuts.onKeyUp(for: .capture) { [weak self] in self?.toggle() }
+    }
+
+    var isOpen: Bool { panel.isVisible }
+    var window: NSWindow { panel }
+
+    func toggle() { isOpen ? close() : open() }
+
+    func open() {
+        cancelTimers()
+        logId = nil
+        model.text = ""
+        model.transcript = ""
+        model.saved = nil
+        model.levels = .init(repeating: 0, count: 9)
+        model.phase = listenOnOpen ? .listening : .typing
+        let visible = FloatingPanel.activeScreen.visibleFrame
+        panel.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + 48))
+        panel.makeKeyAndOrderFront(nil)
+        installKeys()
+        if listenOnOpen { startListening() }
+    }
+
+    func close() {
+        cancelTimers()
+        removeKeys()
+        panel.orderOut(nil)
+        Task { await transcriber.stop() }
+    }
+
+    private func startListening() {
+        Task {
+            do {
+                try await transcriber.start(onText: { [weak self] text in
+                    guard let self, self.model.phase == .listening else { return }
+                    self.model.transcript = text
+                    self.model.text = text
+                }, onLevel: { [weak self] level in
+                    self?.model.push(level: level)
+                })
+            } catch {
+                NSLog("Cosmo transcriber unavailable: \(error)")
+                switchToTyping()
+            }
+        }
+    }
+
+    func switchToTyping() {
+        guard model.phase == .listening else { return }
+        model.phase = .typing
+        Task { await transcriber.stop() }
+    }
+
+    func submit() {
+        let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard model.phase == .listening || model.phase == .typing else { return }
+        guard !text.isEmpty else { return close() }
+        Task { await transcriber.stop() }
+        do {
+            let (_, logId) = try service.capture(text)
+            self.logId = logId
+            model.saved = RuleParser.parse(text)
+        } catch {
+            NSLog("Cosmo capture failed: \(error)")
+            return close()
+        }
+        // glow 300ms → shrink 400ms → Undo chip alone → gone at 4s
+        model.phase = .saved
+        after(0.3) { self.model.phase = .shrinking }
+        after(1.4) { self.model.phase = .chip }
+        after(4.0) { self.close() }
+    }
+
+    func undo() {
+        guard let logId else { return }
+        _ = try? service.undo(logId: logId)
+        close()
+    }
+
+    private func after(_ seconds: Double, _ work: @escaping () -> Void) {
+        let item = DispatchWorkItem(block: work)
+        timers.append(item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    private func cancelTimers() {
+        timers.forEach { $0.cancel() }
+        timers = []
+    }
+
+    /// Esc anywhere; ⌘Z while saved. Other keys reach the text field, which flips listening → typing.
+    private func installKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.panel else { return event }
+            if event.keyCode == 53 { self.close(); return nil }   // Esc
+            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "z", self.logId != nil {
+                self.undo()
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func removeKeys() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+    }
+}

@@ -1,0 +1,186 @@
+import Foundation
+
+public struct ParsedCapture: Codable, Equatable, Sendable {
+    public var kind: ItemKind
+    public var title: String
+    public var notes: String
+    public var dueAt: Date?
+    public var estimateMin: Int
+    public var isFocus: Bool
+    public var habitRule: String?
+
+    public var item: Item {
+        Item(kind: kind, title: title, notes: notes, isFocus: isFocus, estimateMin: estimateMin, dueAt: dueAt, habitRule: habitRule)
+    }
+
+    /// Tags under the capture pill: kind, date, estimate.
+    public func tags(now: Date, calendar: Calendar = .current) -> [String] {
+        var tags = [kind.rawValue]
+        if let rule = habitRule.flatMap(HabitRule.init(string:)) {
+            let days = rule.weekdays.count == 7 ? "daily" : rule.weekdays == [2, 3, 4, 5, 6] ? "weekdays"
+                : rule.weekdays.sorted().map { calendar.shortWeekdaySymbols[$0 - 1] }.joined(separator: " ")
+            tags.append(rule.minute.map { "\(days) · \(Self.clock($0))" } ?? days)
+        } else if let dueAt {
+            let c = calendar.dateComponents([.hour, .minute], from: dueAt)
+            let time = Self.clock(c.hour! * 60 + c.minute!)
+            let day = calendar.isDate(dueAt, inSameDayAs: now) ? "Today"
+                : calendar.isDate(dueAt, inSameDayAs: calendar.date(byAdding: .day, value: 1, to: now)!) ? "Tomorrow"
+                : dueAt.formatted(.dateTime.month(.abbreviated).day())
+            tags.append("\(day) · \(time)")
+        }
+        if estimateMin > 0 { tags.append(estimateMin < 60 || estimateMin % 60 != 0 ? "\(estimateMin)m" : "\(estimateMin / 60)h") }
+        return tags
+    }
+
+    /// 1140 → "7:00p"
+    static func clock(_ minute: Int) -> String {
+        let h = minute / 60, m = minute % 60
+        return String(format: "%d:%02d%@", h % 12 == 0 ? 12 : h % 12, m, h < 12 ? "a" : "p")
+    }
+}
+
+/// Rule-based stand-in for the LLM capture parser. ponytail: English-only regexes; the LLM replaces this post-MVP.
+public enum RuleParser {
+    static let defaultTaskEstimate = 15
+    static let defaultDayMinute = 9 * 60
+    static let tonightMinute = 20 * 60
+    static let maxTitleWords = 6
+
+    public static func parse(_ raw: String, now: Date = .now, calendar: Calendar = .current) -> ParsedCapture {
+        var text = " " + raw.trimmingCharacters(in: .whitespacesAndNewlines) + " "
+        var isFocus = false
+        var kind = ItemKind.task
+        var dueAt: Date?
+        var habitRule: String?
+
+        if text.hasPrefix(" !") { isFocus = true; text.remove(at: text.index(after: text.startIndex)) }
+        if take(#"\bfocus\b"#, from: &text) != nil { isFocus = true }
+        if take(#"^\s*(remind\s+me\s+(to\s+)?|reminder\s*:?\s*)"#, from: &text) != nil { kind = .reminder }
+
+        if let rule = takeHabit(from: &text) {
+            kind = .habit
+            habitRule = rule.string
+        } else {
+            dueAt = takeDate(from: &text, now: now, calendar: calendar)
+        }
+
+        var estimate: Int?
+        if let m = take(#"\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h)\b"#, from: &text), let n = Double(m[1]) {
+            estimate = Int((m[2].hasPrefix("h") ? n * 60 : n).rounded())
+        }
+        let estimateMin = estimate ?? (kind == .reminder ? 0 : defaultTaskEstimate)
+        if estimateMin >= 60 { isFocus = true }
+
+        return ParsedCapture(kind: kind, title: title(from: text), notes: raw, dueAt: dueAt,
+                             estimateMin: estimateMin, isFocus: isFocus, habitRule: habitRule)
+    }
+
+    // MARK: habits
+
+    static let weekdayPattern = #"(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(day|nesday|sday|urday|rsday)?"#
+
+    static func weekday(_ s: String) -> Int? {
+        ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].firstIndex { s.lowercased().hasPrefix($0) }.map { $0 + 1 }
+    }
+
+    static func takeHabit(from text: inout String) -> HabitRule? {
+        var days = Set<Int>()
+        var defaultMinute: Int?
+        if take(#"\b(every\s*day|each\s+day|daily)\b"#, from: &text) != nil { days = Set(1...7) }
+        if let m = take(#"\b(?:every|each)\s+(morning|evening|night)\b"#, from: &text) {
+            days = Set(1...7)
+            defaultMinute = m[1] == "morning" ? 8 * 60 : tonightMinute
+        }
+        if take(#"\bevery\s+weekdays?\b"#, from: &text) != nil { days.formUnion([2, 3, 4, 5, 6]) }
+        if take(#"\bevery\s+weekends?\b"#, from: &text) != nil { days.formUnion([1, 7]) }
+        while let m = take(#"\bevery\s+"# + weekdayPattern + #"\b"#, from: &text), let d = weekday(m[1]) { days.insert(d) }
+        guard !days.isEmpty else { return nil }
+        return HabitRule(weekdays: days, minute: takeTime(from: &text, pmBias: false) ?? defaultMinute)
+    }
+
+    // MARK: dates
+
+    static func takeDate(from text: inout String, now: Date, calendar: Calendar) -> Date? {
+        if let m = take(#"\bin\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h)\b"#, from: &text), let n = Double(m[1]) {
+            return now.addingTimeInterval(m[2].hasPrefix("h") ? n * 3600 : n * 60)
+        }
+        if take(#"\btonight\b"#, from: &text) != nil {
+            return at(takeTime(from: &text, pmBias: true) ?? tonightMinute, on: now, calendar: calendar)
+        }
+        text = text.replacingOccurrences(of: #"\b(tmrw|tmr|tmrrw)\b"#, with: "tomorrow", options: [.regularExpression, .caseInsensitive])
+
+        let detector = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue)
+        if let match = detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), var date = match.date,
+           let range = Range(match.range, in: text) {
+            let phrase = String(text[range])
+            text.replaceSubrange(range, with: " ")
+            // "due friday 11:59pm" comes back as a range starting now; the end is the due time.
+            if match.duration > 0 { date = date.addingTimeInterval(match.duration) }
+            if phrase.range(of: timeToken, options: [.regularExpression, .caseInsensitive]) == nil {
+                let minute = takeTime(from: &text, pmBias: false) ?? defaultDayMinute
+                date = at(minute, on: date, calendar: calendar)
+            } else if phrase.range(of: #"^\s*(at\s+)?(\d{1,2}(:\d{2})?\s*(am|pm)|noon|midnight)\s*$"#,
+                                   options: [.regularExpression, .caseInsensitive]) != nil, date < now {
+                date = calendar.date(byAdding: .day, value: 1, to: date)!   // a bare time already past means tomorrow
+            }
+            return date
+        }
+        // NSDataDetector misses abbreviations like "sat".
+        if let m = take(#"\b(on\s+)?"# + weekdayPattern + #"\b"#, from: &text), let target = weekday(m[2]) {
+            var day = calendar.date(byAdding: .day, value: 1, to: now)!
+            while calendar.component(.weekday, from: day) != target { day = calendar.date(byAdding: .day, value: 1, to: day)! }
+            return at(takeTime(from: &text, pmBias: false) ?? defaultDayMinute, on: day, calendar: calendar)
+        }
+        if let minute = takeTime(from: &text, pmBias: false) {
+            let date = at(minute, on: now, calendar: calendar)
+            return date < now ? calendar.date(byAdding: .day, value: 1, to: date)! : date
+        }
+        return nil
+    }
+
+    static let timeToken = #"\d\s*(am|pm)\b|\d:\d\d|\bnoon\b|\bmidnight\b|\bat\s+\d"#
+
+    /// Minutes after midnight. Bare "at 3" reads as afternoon (or evening with pmBias).
+    static func takeTime(from text: inout String, pmBias: Bool) -> Int? {
+        if take(#"\b(at\s+)?noon\b"#, from: &text) != nil { return 12 * 60 }
+        if take(#"\b(at\s+)?midnight\b"#, from: &text) != nil { return 23 * 60 + 59 }
+        if let m = take(#"\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b"#, from: &text), var h = Int(m[1]), h <= 12 {
+            h = h % 12 + (m[3].lowercased() == "pm" ? 12 : 0)
+            return h * 60 + (Int(m[2]) ?? 0)
+        }
+        if let m = take(#"\bat\s+(\d{1,2})(?::(\d{2}))?\b"#, from: &text) ?? take(#"\b(\d{1,2}):(\d{2})\b"#, from: &text),
+           var h = Int(m[1]), h < 24 {
+            if h < 12 && (pmBias || h < 7) { h += 12 }
+            return h * 60 + (Int(m[2]) ?? 0)
+        }
+        return nil
+    }
+
+    static func at(_ minute: Int, on day: Date, calendar: Calendar) -> Date {
+        calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day)!
+    }
+
+    // MARK: text
+
+    static func title(from text: String) -> String {
+        var t = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        let dangling = #"(?i)[\s,;:.\-]*\b(on|by|at|due|for|before|in|this|next|to)\s*$"#
+        while t.range(of: dangling, options: .regularExpression) != nil {
+            t = t.replacingOccurrences(of: dangling, with: "", options: .regularExpression)
+        }
+        t = t.trimmingCharacters(in: CharacterSet.whitespaces.union(.punctuationCharacters))
+        let words = t.split(separator: " ")
+        if words.count > maxTitleWords { t = words.prefix(maxTitleWords).joined(separator: " ") + "…" }
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+
+    /// Removes the first case-insensitive match and returns its capture groups ("" for unmatched groups).
+    static func take(_ pattern: String, from text: inout String) -> [String]? {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let whole = Range(m.range, in: text) else { return nil }
+        let groups = (0..<m.numberOfRanges).map { i in Range(m.range(at: i), in: text).map { String(text[$0]) } ?? "" }
+        text.replaceSubrange(whole, with: " ")
+        return groups
+    }
+}

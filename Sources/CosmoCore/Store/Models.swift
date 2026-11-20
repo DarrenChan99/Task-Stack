@@ -50,6 +50,13 @@ public struct CaptureLog: Codable, Sendable, FetchableRecord, MutablePersistable
     public var at: Date
     public var undoneAt: Date?
 
+    public init(rawText: String, parsedJSON: String, itemId: Int64?, at: Date) {
+        self.rawText = rawText
+        self.parsedJSON = parsedJSON
+        self.itemId = itemId
+        self.at = at
+    }
+
     public static let databaseTableName = "captureLog"
     public mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
