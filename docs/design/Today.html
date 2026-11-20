@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today, merged</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+pre{margin:0}
+.stage{position:relative;overflow:hidden;background:#0B0608;font-family:Inter,system-ui,sans-serif;color:#F6F0F2;-webkit-font-smoothing:antialiased}
+.aur{position:absolute;inset:-10%;background:radial-gradient(45% 35% at 18% 12%,rgba(214,38,66,.55),transparent 70%),radial-gradient(40% 40% at 88% 28%,rgba(140,22,70,.5),transparent 72%),radial-gradient(60% 40% at 40% 95%,rgba(120,14,38,.6),transparent 70%),radial-gradient(30% 25% at 70% 70%,rgba(255,90,80,.18),transparent 70%);filter:blur(10px)}
+.glass{position:relative;background:rgba(28,20,24,.56);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border:1px solid rgba(255,255,255,.12);border-radius:26px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(0,0,0,.55)}
+.card{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);border-radius:16px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.dim{color:rgba(246,240,242,.66)}
+.red{color:#FF5C6C}
+.grn{color:#7EE2A8}
+.sec{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(246,240,242,.62)}
+.ib{width:32px;height:32px;border-radius:10px;border:0;background:transparent;color:#F6F0F2;display:grid;place-items:center;cursor:pointer;padding:0}
+.ib:hover{background:rgba(255,255,255,.08)}
+.ib.s{width:26px;height:26px;border-radius:8px;color:rgba(246,240,242,.75)}
+.tabs{display:flex;gap:2px;padding:3px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.06)}
+.tab{flex:1;height:30px;border:0;border-radius:9px;background:transparent;color:rgba(246,240,242,.66);font:500 13px Inter,sans-serif;cursor:pointer}
+.tab.on{background:rgba(255,255,255,.12);color:#F6F0F2;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.lock{height:32px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,92,108,.45);background:rgba(255,92,108,.14);color:#FFD6DA;font:600 12px Inter,sans-serif;display:flex;align-items:center;gap:6px;cursor:pointer}
+.chk{width:18px;height:18px;border-radius:50%;border:1.5px solid rgba(246,240,242,.45);background:transparent;padding:0;flex:none;cursor:pointer}
+.chk.hab{border-radius:6px}
+.chk.done{background:#7EE2A8;border-color:#7EE2A8}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px}
+.row:hover{background:rgba(255,255,255,.06)}
+.row.hov{background:rgba(255,255,255,.07)}
+.ttl{font-size:14px;font-weight:500}
+.ttl.done{text-decoration:line-through;color:rgba(246,240,242,.5)}
+.meta{font-size:12px;color:rgba(246,240,242,.62)}
+.tag{font:500 11px 'JetBrains Mono',monospace;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.07);color:rgba(246,240,242,.75);white-space:nowrap}
+.tag.r{background:rgba(255,92,108,.16);color:#FF8A96}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:rgba(246,240,242,.8)}
+.line{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;font-size:13px}
+.line:hover{background:rgba(255,255,255,.06)}
+.move{flex:1;min-width:0;padding:12px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:6px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.move:hover{background:rgba(255,255,255,.1)}
+.kind{font:600 10px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase}
+.bubble{padding:8px 12px;border-radius:14px 14px 14px 4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);font-size:13px;line-height:1.35}
+.hm{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,22px);grid-auto-columns:22px;gap:4px;font:700 15px/22px 'JetBrains Mono',monospace;text-align:center}
+.hm span{border-radius:5px}
+.h0{color:rgba(246,240,242,.22)}.h1{color:#7A2C38}.h2{color:#A8323F}.h3{color:#DB3B4F}.h4{color:#FF5C6C}
+.past{opacity:.35}
+.now{outline:1.5px solid #F6F0F2;outline-offset:-1px}
+.grp{display:flex;justify-content:space-between;align-items:baseline;padding:0 10px 4px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);color:#F6F0F2;font:600 13px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:rgba(255,255,255,.14)}
+.btn.p{background:#F6F0F2;color:#1A0E12;border-color:#F6F0F2}
+.btn.r{background:rgba(255,92,108,.18);border-color:rgba(255,92,108,.5);color:#FFD6DA}
+.lbl{font-size:13px;color:rgba(246,240,242,.85)}
+.mc{height:52px;border-radius:10px;padding:5px 6px;display:flex;flex-direction:column;justify-content:space-between;font:500 11px 'JetBrains Mono',monospace;border:1px solid rgba(255,255,255,.05)}
+.c0{background:rgba(255,255,255,.03)}.c1{background:rgba(255,255,255,.07)}.c2{background:rgba(255,255,255,.12)}.c3{background:rgba(255,255,255,.18)}.c4{background:rgba(255,92,108,.14);box-shadow:inset 0 0 0 1.5px #FF5C6C}
+.mc.out{opacity:.4}.mc.sel{border:1.5px solid #F6F0F2}
+.day{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px}
+.day:hover{background:rgba(255,255,255,.06)}
+.it{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 50px;font-size:13px}
+.g{width:12px;text-align:center;font-family:'JetBrains Mono',monospace}
+.tg{width:38px;height:22px;border-radius:999px;border:0;background:rgba(255,255,255,.18);position:relative;cursor:pointer;padding:0;flex:none}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#F6F0F2}
+.tg.on{background:#7EE2A8}.tg.on::after{left:18px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:13px}
+.srow+.srow{border-top:1px solid rgba(255,255,255,.06)}
+.kbd{font:600 12px 'JetBrains Mono',monospace;padding:3px 8px;border-radius:7px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.14)}
+.dd{font:500 12px Inter,sans-serif;color:#F6F0F2;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1)}
+.sw{width:40px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.15);cursor:pointer;padding:0}
+.bar{font:500 12px/1.5 'JetBrains Mono',monospace;white-space:pre}
+.px{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.amb{color:#FFB86B}
+.ign{box-shadow:inset 0 0 0 1.5px rgba(255,92,108,.85);background:rgba(255,92,108,.06)}
+.fc{padding:12px 14px;border-radius:16px;background:rgba(255,184,107,.07);border:1px solid rgba(255,184,107,.28);display:flex;flex-direction:column;gap:8px}
+.fc.hov{background:rgba(255,184,107,.12)}
+.clamp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh{display:flex;align-items:center;gap:8px;padding:0 4px 6px}
+.sh .ic{width:22px;height:22px;border-radius:7px;display:grid;place-items:center}
+.sh .nm{font-size:13px;font-weight:600}
+.sh .tot{margin-left:auto;font:500 12px 'JetBrains Mono',monospace;color:rgba(246,240,242,.62)}
+.track{height:6px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;display:flex}
+.track > i{display:block;height:100%}
+.selb{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(246,240,242,.45);background:transparent;padding:0;flex:none}
+.selb.on{background:#F6F0F2;border-color:#F6F0F2}
+.row.picked{background:rgba(255,255,255,.1)}
+.tl{display:grid;grid-auto-flow:column;grid-template-rows:repeat(16,11px);grid-template-columns:repeat(7,minmax(0,1fr));gap:3px 6px}
+.tl i{display:block;border-radius:3px}
+.tf{background:#7EE2A8}.td{background:#FF5C6C}.tn{background:rgba(255,255,255,.06)}
+.cat{display:flex;align-items:center;gap:10px;font-size:13px}
+.cat .nm{width:62px;color:rgba(246,240,242,.8)}
+.cat .v{width:58px;text-align:right;font:500 12px 'JetBrains Mono',monospace;color:rgba(246,240,242,.7)}
+</style>
+</helmet>
+<div class="stage" style="width:520px;height:960px">
+<div class="aur" aria-hidden="true"></div>
+<div class="glass" style="width:440px;height:880px;margin:40px;padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<div style="display:flex;align-items:center;gap:12px">
+<img class="px" src="/_blob/397514f8f65fa22b584f6a07426075ef" alt="" style="width:50px;height:40px">
+<div>
+<div style="font-size:17px;font-weight:600">Fri, Nov 20</div>
+<div class="meta"><span class="red mono" style="font-weight:600">3h 10m</span> of work left today</div>
+</div>
+</div>
+<div style="display:flex;gap:4px;align-items:center">
+<button class="lock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Lock in</button>
+<button class="ib" aria-label="Settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></button>
+</div>
+</div>
+
+<div class="tabs"><button class="tab on">Today</button><button class="tab">Week</button><button class="tab">Month</button><button class="tab">Stats</button></div>
+
+
+<div style="display:flex;flex-direction:column;gap:6px;padding:0 2px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13px;font-weight:600">2 of 7 done</span><span class="mono meta">29%</span></div>
+<div class="track" style="height:8px;gap:2px;background:transparent"><i style="flex:45;background:#7EE2A8;border-radius:4px"></i><i style="flex:20;background:#7EE2A8;border-radius:4px"></i><i style="flex:90;background:rgba(255,184,107,.35);border-radius:4px"></i><i style="flex:45;background:rgba(255,184,107,.35);border-radius:4px"></i><i style="flex:25;background:rgba(255,255,255,.14);border-radius:4px"></i><i style="flex:40;background:rgba(255,255,255,.14);border-radius:4px"></i><i style="flex:30;background:rgba(255,255,255,.14);border-radius:4px"></i></div>
+</div>
+
+<div>
+<div class="sh"><span class="ic" style="background:rgba(255,184,107,.16);color:#FFB86B"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3"></circle></svg></span><span class="nm">Focus</span><span class="tot">2h 15m</span></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="fc hov">
+<div style="display:flex;align-items:center;gap:12px"><button class="chk" aria-label="Complete Intake CAD v3"></button><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">Intake CAD v3</div><div class="meta">FTC meet in 15 days</div></div><span class="mono amb" style="font-size:13px;font-weight:700">90m</span></div>
+<div style="display:flex;align-items:center;gap:6px;padding-left:30px">
+<div class="track" style="flex:1;height:5px"><i style="width:40%;background:#FFB86B"></i></div><span class="mono amb" style="font-size:11px;margin-right:6px">40%</span>
+<button class="ib s" aria-label="Select"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"></rect></svg></button>
+<button class="ib s" aria-label="Snooze"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"></path></svg></button>
+<button class="ib s" aria-label="Move"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg></button>
+<button class="ib s" aria-label="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+</div>
+</div>
+<div class="fc">
+<div style="display:flex;align-items:center;gap:12px"><button class="chk" aria-label="Complete investor update"></button><div style="flex:1;min-width:0"><div class="clamp" style="font-size:15px;font-weight:600">Inzo investor update: Nov metrics, hiring plan and the demo-day ask</div><div class="meta">Due 9:00p</div></div><span class="mono amb" style="font-size:13px;font-weight:700">45m</span></div>
+</div>
+</div>
+</div>
+
+<div>
+<div class="sh"><span class="ic" style="background:rgba(255,255,255,.1)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12l4 4 10-10"></path></svg></span><span class="nm">Tasks</span><span class="tot">1h 05m</span></div>
+<sc-if value="{{notSelecting}}" hint-placeholder-val="{{ true }}">
+<div class="row"><button class="chk" aria-label="Complete"></button><span class="ttl" style="flex:1">Order BG80 string reel</span><span class="mono meta">10m</span></div>
+<div class="row"><button class="chk" aria-label="Complete"></button><span class="ttl" style="flex:1">Reply to FTC sponsor email</span><span class="mono meta">15m</span></div>
+<div class="row ign"><button class="chk" aria-label="Complete"></button><span class="ttl" style="flex:1">Restring 3 rackets</span><span class="mono meta">40m · Sat</span></div>
+</sc-if>
+<sc-if value="{{selecting}}" hint-placeholder-val="{{ false }}">
+<div class="row picked"><button class="selb on" aria-label="Selected"></button><span class="ttl" style="flex:1">Order BG80 string reel</span><span class="mono meta">10m</span></div>
+<div class="row picked"><button class="selb on" aria-label="Selected"></button><span class="ttl" style="flex:1">Reply to FTC sponsor email</span><span class="mono meta">15m</span></div>
+<div class="row ign"><button class="selb" aria-label="Select"></button><span class="ttl" style="flex:1">Restring 3 rackets</span><span class="mono meta">40m · Sat</span></div>
+</sc-if>
+</div>
+
+<div>
+<div class="sh"><span class="ic" style="background:rgba(126,226,168,.14);color:#7EE2A8"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"></path></svg></span><span class="nm">Habits</span><span class="tot">1 of 2</span></div>
+<div class="row"><button class="chk hab" aria-label="Complete habit"></button><span class="ttl" style="flex:1">Review Darren's SAT mock</span><pre class="mono meta" aria-hidden="true"><span class="grn">■■■■</span>□□□</pre></div>
+<div class="row"><button class="chk hab done" aria-label="Completed habit"></button><span class="ttl done" style="flex:1">Footwork drills</span><pre class="mono meta" aria-hidden="true"><span class="grn">■■■■■■</span>□</pre></div>
+</div>
+
+<div>
+<div class="sh"><span class="ic" style="background:rgba(255,255,255,.1)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg></span><span class="nm">Coming up</span></div>
+<div class="line"><span class="mono meta" style="width:34px">Mon</span><span style="flex:1">Ship Inzo onboarding fix</span><span class="mono amb" style="font-size:12px">2h</span></div>
+<div class="line"><span class="mono meta" style="width:34px">Sun</span><span style="flex:1">Weekly review</span><span class="mono grn" style="font-size:12px">20m</span></div>
+<div class="line" style="margin-top:4px;padding:10px 12px;border-radius:12px;background:rgba(255,184,107,.07);border:1px solid rgba(255,184,107,.25);flex-direction:column;align-items:stretch;gap:6px">
+<div style="display:flex;justify-content:space-between"><span style="font-weight:600">Physics midterm</span><span class="mono meta">Dec 9 · 19d</span></div>
+<div style="display:flex;align-items:center;gap:10px"><div class="track" style="flex:1"><i style="width:12%;background:#FFB86B"></i></div><span class="mono meta" style="font-size:11px">1 of 8h · prep starts Mon</span></div>
+</div>
+</div>
+
+<sc-if value="{{notSelecting}}" hint-placeholder-val="{{ true }}">
+<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:auto;border-radius:999px">
+<span style="width:9px;height:9px;border-radius:50%;background:#FF7A8A"></span><span class="dim" style="font-size:13px;flex:1">Talk or type</span>
+</div>
+</sc-if>
+<sc-if value="{{selecting}}" hint-placeholder-val="{{ false }}">
+<div class="glass" style="display:flex;align-items:center;gap:4px;padding:6px 6px 6px 14px;margin-top:auto;border-radius:999px;background:rgba(246,240,242,.12)">
+<span style="font-size:13px;font-weight:600;flex:1">2 selected</span>
+<button class="btn" style="height:30px;font-size:12px;border-radius:999px">Done</button>
+<button class="btn" style="height:30px;font-size:12px;border-radius:999px">Move</button>
+<button class="btn" style="height:30px;font-size:12px;border-radius:999px">Snooze</button>
+<button class="ib" aria-label="Delete selected"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"selecting":{"editor":"boolean","default":false},"$preview":{"width":520,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = !!this.props.selecting;
+return { selecting: s, notSelecting: !s };
+}
+}
+</script>
+</body>
+</html>

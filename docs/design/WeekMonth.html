@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Week and Month tabs</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+pre{margin:0}
+.stage{position:relative;overflow:hidden;background:#0B0608;font-family:Inter,system-ui,sans-serif;color:#F6F0F2;-webkit-font-smoothing:antialiased}
+.aur{position:absolute;inset:-10%;background:radial-gradient(45% 35% at 18% 12%,rgba(214,38,66,.55),transparent 70%),radial-gradient(40% 40% at 88% 28%,rgba(140,22,70,.5),transparent 72%),radial-gradient(60% 40% at 40% 95%,rgba(120,14,38,.6),transparent 70%),radial-gradient(30% 25% at 70% 70%,rgba(255,90,80,.18),transparent 70%);filter:blur(10px)}
+.glass{position:relative;background:rgba(28,20,24,.56);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border:1px solid rgba(255,255,255,.12);border-radius:26px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(0,0,0,.55)}
+.card{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);border-radius:16px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.dim{color:rgba(246,240,242,.66)}
+.red{color:#FF5C6C}
+.grn{color:#7EE2A8}
+.sec{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(246,240,242,.62)}
+.ib{width:32px;height:32px;border-radius:10px;border:0;background:transparent;color:#F6F0F2;display:grid;place-items:center;cursor:pointer;padding:0}
+.ib:hover{background:rgba(255,255,255,.08)}
+.ib.s{width:26px;height:26px;border-radius:8px;color:rgba(246,240,242,.75)}
+.tabs{display:flex;gap:2px;padding:3px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.06)}
+.tab{flex:1;height:30px;border:0;border-radius:9px;background:transparent;color:rgba(246,240,242,.66);font:500 13px Inter,sans-serif;cursor:pointer}
+.tab.on{background:rgba(255,255,255,.12);color:#F6F0F2;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.lock{height:32px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,92,108,.45);background:rgba(255,92,108,.14);color:#FFD6DA;font:600 12px Inter,sans-serif;display:flex;align-items:center;gap:6px;cursor:pointer}
+.chk{width:18px;height:18px;border-radius:50%;border:1.5px solid rgba(246,240,242,.45);background:transparent;padding:0;flex:none;cursor:pointer}
+.chk.hab{border-radius:6px}
+.chk.done{background:#7EE2A8;border-color:#7EE2A8}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px}
+.row:hover{background:rgba(255,255,255,.06)}
+.row.hov{background:rgba(255,255,255,.07)}
+.ttl{font-size:14px;font-weight:500}
+.ttl.done{text-decoration:line-through;color:rgba(246,240,242,.5)}
+.meta{font-size:12px;color:rgba(246,240,242,.62)}
+.tag{font:500 11px 'JetBrains Mono',monospace;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.07);color:rgba(246,240,242,.75);white-space:nowrap}
+.tag.r{background:rgba(255,92,108,.16);color:#FF8A96}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:rgba(246,240,242,.8)}
+.line{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;font-size:13px}
+.line:hover{background:rgba(255,255,255,.06)}
+.move{flex:1;min-width:0;padding:12px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:6px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.move:hover{background:rgba(255,255,255,.1)}
+.kind{font:600 10px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase}
+.bubble{padding:8px 12px;border-radius:14px 14px 14px 4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);font-size:13px;line-height:1.35}
+.hm{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,22px);grid-auto-columns:22px;gap:4px;font:700 15px/22px 'JetBrains Mono',monospace;text-align:center}
+.hm span{border-radius:5px}
+.h0{color:rgba(246,240,242,.22)}.h1{color:#7A2C38}.h2{color:#A8323F}.h3{color:#DB3B4F}.h4{color:#FF5C6C}
+.past{opacity:.35}
+.now{outline:1.5px solid #F6F0F2;outline-offset:-1px}
+.grp{display:flex;justify-content:space-between;align-items:baseline;padding:0 10px 4px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);color:#F6F0F2;font:600 13px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:rgba(255,255,255,.14)}
+.btn.p{background:#F6F0F2;color:#1A0E12;border-color:#F6F0F2}
+.btn.r{background:rgba(255,92,108,.18);border-color:rgba(255,92,108,.5);color:#FFD6DA}
+.lbl{font-size:13px;color:rgba(246,240,242,.85)}
+.mc{height:52px;border-radius:10px;padding:5px 6px;display:flex;flex-direction:column;justify-content:space-between;font:500 11px 'JetBrains Mono',monospace;border:1px solid rgba(255,255,255,.05)}
+.c0{background:rgba(255,92,108,.05)}.c1{background:rgba(255,92,108,.12)}.c2{background:rgba(255,92,108,.22)}.c3{background:rgba(255,92,108,.34)}.c4{background:rgba(255,92,108,.5)}.crit{box-shadow:inset 0 0 0 2px #FF5C6C}
+.mc.out{opacity:.4}.mc.sel{border:1.5px solid #F6F0F2}
+.day{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px}
+.day:hover{background:rgba(255,255,255,.06)}
+.it{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 50px;font-size:13px}
+.g{width:12px;text-align:center;font-family:'JetBrains Mono',monospace}
+.tg{width:38px;height:22px;border-radius:999px;border:0;background:rgba(255,255,255,.18);position:relative;cursor:pointer;padding:0;flex:none}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#F6F0F2}
+.tg.on{background:#7EE2A8}.tg.on::after{left:18px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:13px}
+.srow+.srow{border-top:1px solid rgba(255,255,255,.06)}
+.kbd{font:600 12px 'JetBrains Mono',monospace;padding:3px 8px;border-radius:7px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.14)}
+.dd{font:500 12px Inter,sans-serif;color:#F6F0F2;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1)}
+.sw{width:40px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.15);cursor:pointer;padding:0}
+.bar{font:500 12px/1.5 'JetBrains Mono',monospace;white-space:pre}
+.px{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.amb{color:#FFB86B}
+.ign{box-shadow:inset 0 0 0 1.5px rgba(255,92,108,.85);background:rgba(255,92,108,.06)}
+.fc{padding:12px 14px;border-radius:16px;background:rgba(255,184,107,.07);border:1px solid rgba(255,184,107,.28);display:flex;flex-direction:column;gap:8px}
+.fc.hov{background:rgba(255,184,107,.12)}
+.clamp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh{display:flex;align-items:center;gap:8px;padding:0 4px 6px}
+.sh .ic{width:22px;height:22px;border-radius:7px;display:grid;place-items:center}
+.sh .nm{font-size:13px;font-weight:600}
+.sh .tot{margin-left:auto;font:500 12px 'JetBrains Mono',monospace;color:rgba(246,240,242,.62)}
+.track{height:6px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;display:flex}
+.track > i{display:block;height:100%}
+.selb{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(246,240,242,.45);background:transparent;padding:0;flex:none}
+.selb.on{background:#F6F0F2;border-color:#F6F0F2}
+.row.picked{background:rgba(255,255,255,.1)}
+.tl{display:grid;grid-auto-flow:column;grid-template-rows:repeat(16,11px);grid-template-columns:repeat(7,minmax(0,1fr));gap:3px 6px}
+.tl i{display:block;border-radius:3px}
+.tf{background:#7EE2A8}.td{background:#FF5C6C}.tn{background:rgba(255,255,255,.06)}
+.cat{display:flex;align-items:center;gap:10px;font-size:13px}
+.cat .nm{width:62px;color:rgba(246,240,242,.8)}
+.cat .v{width:58px;text-align:right;font:500 12px 'JetBrains Mono',monospace;color:rgba(246,240,242,.7)}
+</style>
+</helmet>
+<div class="stage" style="width:1000px;height:940px;display:flex;gap:40px;padding:40px">
+<div class="aur" aria-hidden="true"></div>
+
+<div class="glass" style="width:440px;height:860px;padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<div style="display:flex;align-items:center;gap:12px">
+<img class="px" src="/_blob/397514f8f65fa22b584f6a07426075ef" alt="" style="width:50px;height:40px">
+<div>
+<div style="font-size:17px;font-weight:600">Fri, Nov 20</div>
+<div class="meta"><span class="red mono" style="font-weight:600">3h 10m</span> of work left today</div>
+</div>
+</div>
+<div style="display:flex;gap:4px;align-items:center">
+<button class="lock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Lock in</button>
+<button class="ib" aria-label="Settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></button>
+</div>
+</div>
+
+<div class="tabs"><button class="tab">Today</button><button class="tab on">Week</button><button class="tab">Month</button><button class="tab">Stats</button></div>
+
+<div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px">
+<span style="font-size:15px;font-weight:600">Nov 20 – 26</span>
+
+</div>
+
+<div style="display:flex;flex-direction:column;gap:2px">
+<div class="day" style="background:rgba(255,255,255,.07)"><span class="mono" style="width:40px;font-size:12px;font-weight:700">FRI 20</span><span style="flex:1;font-size:13px">Today</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:53%;background:#FFB86B"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:#FFB86B">3h10</span></div></div>
+<div class="it"><span class="g">●</span><span style="flex:1">Intake CAD v3</span><span class="mono meta">90m</span></div>
+<div class="it"><span class="g">●</span><span style="flex:1">Inzo investor update</span><span class="mono meta">45m</span></div>
+<div class="it"><span class="g dim">○</span><span style="flex:1" class="dim">6:30 FTC meet</span></div>
+
+<div class="day"><span class="mono" style="width:40px;font-size:12px">SAT 21</span><span style="flex:1;font-size:13px" class="dim">2 items</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:25%;background:#7EE2A8"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:#7EE2A8">1h30</span></div></div>
+<div class="it"><span class="g">◷</span><span style="flex:1">10:00 Racket pickup</span></div>
+
+<div class="day"><span class="mono" style="width:40px;font-size:12px">SUN 22</span><span style="flex:1;font-size:13px" class="dim">Weekly review</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:8%;background:#7EE2A8"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:#7EE2A8">0h30</span></div></div>
+
+<div class="day" style="box-shadow:inset 0 0 0 1.5px rgba(255,92,108,.8)"><span class="mono" style="width:40px;font-size:12px;font-weight:700">MON 23</span><span style="flex:1;font-size:13px">Heavy day</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:70%;background:#FF5C6C"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:#FF5C6C">4h</span></div></div>
+<div class="it"><span class="g amb">◆</span><span style="flex:1">Inzo onboarding fix due</span><span class="mono meta">2h</span></div>
+<div class="it"><span class="g">●</span><span style="flex:1">Midterm prep 1 of 4</span><span class="tag">auto-planned</span></div>
+<div class="it"><span class="g dim">○</span><span style="flex:1" class="dim">4:00 Standup</span></div>
+
+<div class="day"><span class="mono" style="width:40px;font-size:12px">TUE 24</span><span style="flex:1;font-size:13px" class="dim">Prep 2 of 4 · test print</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:35%;background:#FFB86B"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:#FFB86B">2h</span></div></div>
+<div class="day"><span class="mono" style="width:40px;font-size:12px">WED 25</span><span style="flex:1;font-size:13px" class="dim">Order strings</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:17%;background:#7EE2A8"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:#7EE2A8">1h</span></div></div>
+<div class="day"><span class="mono" style="width:40px;font-size:12px">THU 26</span><span style="flex:1;font-size:13px" class="dim">○ Thanksgiving</span><div style="display:flex;align-items:center;gap:8px"><div class="track" style="width:84px;height:6px"><i style="width:0%;background:#7EE2A8"></i></div><span class="mono" style="font-size:12px;width:34px;text-align:right;color:rgba(246,240,242,.5)">free</span></div></div>
+</div>
+
+<div class="card" style="padding:10px 12px;margin-top:auto;display:flex;justify-content:space-between;align-items:center">
+<span class="lbl">12h 10m planned this week</span><span class="mono meta">last week 9h 40m</span>
+</div>
+</div>
+
+<div class="glass" style="width:440px;height:860px;padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<div style="display:flex;align-items:center;gap:12px">
+<img class="px" src="/_blob/397514f8f65fa22b584f6a07426075ef" alt="" style="width:50px;height:40px">
+<div>
+<div style="font-size:17px;font-weight:600">Fri, Nov 20</div>
+<div class="meta"><span class="red mono" style="font-weight:600">3h 10m</span> of work left today</div>
+</div>
+</div>
+<div style="display:flex;gap:4px;align-items:center">
+<button class="lock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Lock in</button>
+<button class="ib" aria-label="Settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></button>
+</div>
+</div>
+
+<div class="tabs"><button class="tab">Today</button><button class="tab">Week</button><button class="tab on">Month</button><button class="tab">Stats</button></div>
+
+<div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px">
+<span style="font-size:15px;font-weight:600">December 2026</span>
+<div style="display:flex;gap:2px"><button class="ib s" aria-label="Previous month">‹</button><button class="ib s" aria-label="Next month">›</button></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;font:500 10px 'JetBrains Mono',monospace;color:rgba(246,240,242,.55);text-align:center"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="35"><button class="{{c.cls}}" style="color:#F6F0F2;cursor:pointer;text-align:left"><span>{{c.n}}</span><span style="align-self:flex-end;font-size:12px;color:#FFB86B">{{c.m}}</span></button></sc-for>
+</div>
+
+<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mono" style="font-size:12px;font-weight:700">WED DEC 9</span><span class="mono amb" style="font-size:12px">19 days</span></div>
+<div style="display:flex;gap:8px;align-items:center"><span class="g amb">◆</span><span class="ttl" style="flex:1">Physics midterm · 8:00a</span></div>
+<div style="display:flex;align-items:center;gap:10px"><div class="track" style="flex:1;height:6px"><i style="width:12%;background:#FFB86B"></i></div><span class="mono meta" style="font-size:12px">1 of 8h prep</span></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:2px">
+<div class="sec" style="padding:0 10px 4px">Deadlines this month</div>
+<div class="line"><span class="g amb">◆</span><span class="mono meta" style="width:44px">Dec 5</span><span style="flex:1">FTC league meet</span><span class="mono meta">15d</span></div>
+<div class="line"><span class="g amb">◆</span><span class="mono meta" style="width:44px">Dec 9</span><span style="flex:1">Physics midterm</span><span class="mono meta">19d</span></div>
+<div class="line"><span class="g amb">◆</span><span class="mono meta" style="width:44px">Dec 18</span><span style="flex:1">Inzo demo day</span><span class="mono meta">28d</span></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+const L = [1,3,3,2,3,4,4, 2,4,4,4,1,1,0, 1,2,3,3,3,4,0, 0,1,1,0,0,0,0, 0,0,0,0,0,0,0];
+const mk = {6:'◆',10:'◆',19:'◆',26:'○'};
+const cells = L.map((v, i) => {
+  const d = new Date(2026, 10, 29 + i);
+  return { n: d.getDate(), m: mk[i] || '', cls: 'mc c' + v + (d.getMonth() !== 11 ? ' out' : '') + (i === 10 ? ' sel' : '') + (mk[i] === '◆' ? ' crit' : '') };
+});
+return { cells };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+#!/bin/zsh
+# Builds build/Cosmo.app with the CommandLineTools toolchain (SDK 26). Usage: scripts/build-app.sh [debug|release]
+set -euo pipefail
+cd "${0:A:h}/.."
+conf=${1:-debug}
+swift build -c $conf --product Cosmo
+app=build/Cosmo.app
+rm -rf $app && mkdir -p $app/Contents/MacOS $app/Contents/Resources
+cp "$(swift build -c $conf --show-bin-path)/Cosmo" $app/Contents/MacOS/Cosmo
+cp Sources/Cosmo/Resources/*.png $app/Contents/Resources/ 2>/dev/null || true
+cat > $app/Contents/Info.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>app.cosmo.Cosmo</string>
+  <key>CFBundleName</key><string>Cosmo</string>
+  <key>CFBundleExecutable</key><string>Cosmo</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Cosmo listens when you open the capture pill.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Cosmo turns what you say into tasks on this Mac.</string>
+</dict></plist>
+PLIST
+codesign --force --sign - $app >/dev/null
+echo "$PWD/$app"
