@@ -45,6 +45,8 @@ final class CaptureController {
     private var generate: (@Sendable (String) async throws -> [CaptureLLM.Item])?
     /// Save waiting on the model; ⌘Z before it lands cancels it.
     private var pending: Task<Void, Never>?
+    /// Bumped on every open/submit so a late save from an earlier pill can't touch this pill's undo state.
+    private var seq = 0
     private let transcriber: Transcriber = AppleTranscriber()
     private var keyMonitor: Any?
     private var logId: Int64?
@@ -71,6 +73,7 @@ final class CaptureController {
         cancelTimers()
         logId = nil
         pending = nil
+        seq += 1
         generate = CaptureLLM.warmed()
         model.text = ""
         model.transcript = ""
@@ -121,16 +124,20 @@ final class CaptureController {
         Task { await transcriber.stop() }
         // Rule result shows at once; the save waits for the model (≤ CaptureLLM.timeout) and the pill swaps in its result.
         model.saved = RuleParser.parseMany(text)
+        seq += 1
+        let mine = seq
         let task = Task {
             let parsed = await parse(text, generate: generate)
             guard !Task.isCancelled else { return }
             do {
-                logId = try service.capture(parsed, raw: text, addEvent: calendar.add).logId
+                let id = try service.capture(parsed, raw: text, addEvent: calendar.add).logId
+                guard seq == mine else { return }     // pill reopened meanwhile: saved, but not this pill's to undo
+                logId = id
                 model.saved = parsed
             } catch {
                 NSLog("Cosmo capture failed: \(error)")
             }
-            pending = nil
+            if seq == mine { pending = nil }
         }
         pending = task
         // glow 300ms → shrink 400ms → Undo chip alone → gone at 4s (the save finishes even if the pill has closed)
