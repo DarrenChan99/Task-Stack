@@ -153,6 +153,21 @@ final class AppModel {
         ]
         samples[4].snoozeCount = 3
         samples[4].dueAt = today(23, 59)
-        for var s in samples { try? store.insert(&s) }
+        var footwork: Int64?
+        for var s in samples {
+            try? store.insert(&s)
+            if s.title == "Footwork drills" { footwork = s.id }
+        }
+        // History for Stats: 0–3 done tasks per day over two weeks, footwork checked the last 5 days.
+        for d in 1..<14 {
+            for n in 0..<(d * 7 % 4) {
+                var done = Item(kind: .task, title: "Done \(d).\(n)", estimateMin: 25, dueAt: inDays(-d))
+                done.completedAt = inDays(-d)
+                try? store.insert(&done)
+            }
+        }
+        if let footwork {
+            for d in 1...5 { try? store.toggleHabit(footwork, day: Store.dayKey(inDays(-d))) }
+        }
     }
 }
