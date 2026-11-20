@@ -71,7 +71,8 @@ public enum RuleParser {
         let estimateMin = estimate ?? (kind == .reminder ? 0 : defaultTaskEstimate)
         if estimateMin >= 60 { isFocus = true }
 
-        return ParsedCapture(kind: kind, title: title(from: text), notes: raw, dueAt: dueAt,
+        let parsedTitle = title(from: text)
+        return ParsedCapture(kind: kind, title: parsedTitle.isEmpty ? title(from: raw) : parsedTitle, notes: raw, dueAt: dueAt,
                              estimateMin: estimateMin, isFocus: isFocus, habitRule: habitRule)
     }
 
@@ -123,6 +124,10 @@ public enum RuleParser {
                                    options: [.regularExpression, .caseInsensitive]) != nil, date < now {
                 date = calendar.date(byAdding: .day, value: 1, to: date)!   // a bare time already past means tomorrow
             }
+            // "nov 3" said on Nov 20 means next year's Nov 3
+            if date < calendar.startOfDay(for: now), phrase.range(of: #"\d{4}"#, options: .regularExpression) == nil {
+                date = calendar.date(byAdding: .year, value: 1, to: date)!
+            }
             return date
         }
         // NSDataDetector misses abbreviations like "sat".
@@ -130,6 +135,13 @@ public enum RuleParser {
             var day = calendar.date(byAdding: .day, value: 1, to: now)!
             while calendar.component(.weekday, from: day) != target { day = calendar.date(byAdding: .day, value: 1, to: day)! }
             return at(takeTime(from: &text, pmBias: false) ?? defaultDayMinute, on: day, calendar: calendar)
+        }
+        // "at 8" / "8:00" with no am/pm: the next 8 o'clock, morning or evening.
+        if let m = take(#"\bat\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(am|pm))"#, from: &text)
+            ?? take(#"\b(\d{1,2}):(\d{2})\b(?!\s*(am|pm))"#, from: &text), let h = Int(m[1]), (1...12).contains(h) {
+            let minute = Int(m[2]) ?? 0
+            let today = [h % 12, h % 12 + 12].map { at($0 * 60 + minute, on: now, calendar: calendar) }
+            return (today + today.map { calendar.date(byAdding: .day, value: 1, to: $0)! }).filter { $0 > now }.min()
         }
         if let minute = takeTime(from: &text, pmBias: false) {
             let date = at(minute, on: now, calendar: calendar)

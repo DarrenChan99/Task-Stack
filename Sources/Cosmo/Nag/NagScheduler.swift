@@ -87,7 +87,8 @@ final class NagScheduler {
         case 2: status.set(.solid)
         case 3: status.set(.alert)
         default:
-            let due = items.filter { $0.nagLevel >= 4 && $0.completedAt == nil }.compactMap(\.dueAt).min() ?? now.addingTimeInterval(-50 * 60)
+            let due = items.filter { $0.nagLevel >= 4 && $0.completedAt == nil }
+                .compactMap { NagEngine.dueTime($0, now: now, calendar: .current) }.min() ?? now
             status.set(.counter(minutes: max(0, Int(now.timeIntervalSince(due) / 60))))
         }
     }
@@ -104,12 +105,12 @@ final class NagScheduler {
     func done(_ id: Int64) {
         try? store.complete(id, at: .now)
         banner.clear(id)
-        takeover.close()
+        takeover.close(id)
         tick()
     }
 
     func snooze(_ id: Int64) {
-        takeover.close()
+        takeover.close(id)
         update(id) { NagEngine.snooze($0, now: .now, settings: settings) }
     }
 

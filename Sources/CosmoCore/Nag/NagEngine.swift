@@ -60,7 +60,7 @@ public enum NagEngine {
     }
 
     /// Due time for tasks and reminders; today's slot for a habit scheduled today, else nil.
-    static func dueTime(_ item: Item, now: Date, calendar: Calendar) -> Date? {
+    public static func dueTime(_ item: Item, now: Date, calendar: Calendar) -> Date? {
         guard item.kind == .habit else { return item.dueAt }
         let rule = item.rule ?? HabitRule(weekdays: Set(1...7))
         return rule.matches(now, calendar: calendar) ? rule.time(on: now, calendar: calendar) : nil

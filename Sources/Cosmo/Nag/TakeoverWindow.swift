@@ -33,6 +33,11 @@ final class TakeoverController {
         panel.orderOut(nil)
     }
 
+    /// Close only if the card belongs to this item; acting on another item leaves it up.
+    func close(_ id: Int64) {
+        if current?.id == id { close() }
+    }
+
     /// Close if the item it shows has been dealt with elsewhere (done in the panel, snoozed from the banner).
     func closeIfResolved(_ items: [Item]) {
         guard let current else { return }
@@ -60,7 +65,7 @@ struct TakeoverCard: View {
         VStack(spacing: 14) {
             MascotView(state: .alert, scale: 6)
             Text(item.title).font(.system(size: 20, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-            if let due = item.dueAt {
+            if let due = NagEngine.dueTime(item, now: .now, calendar: .current) {
                 TimelineView(.periodic(from: .now, by: 30)) { ctx in
                     Text("\(Fmt.duration(max(0, Int(ctx.date.timeIntervalSince(due) / 60)))) late")
                         .font(Theme.mono(34, .bold)).foregroundStyle(Theme.red)

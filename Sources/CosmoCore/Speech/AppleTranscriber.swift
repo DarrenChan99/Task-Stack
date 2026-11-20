@@ -9,11 +9,16 @@ public final class AppleTranscriber: Transcriber {
     private var analyzer: SpeechAnalyzer?
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var results: Task<Void, Never>?
+    /// Bumped by every start/stop so a start still awaiting permission or assets gives up if stopped meanwhile.
+    private var session = 0
 
     public init() {}
 
     public func start(onText: @escaping @MainActor (String) -> Void, onLevel: @escaping @Sendable @MainActor (Float) -> Void) async throws {
+        session += 1
+        let mine = session
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw TranscriberError.micDenied }
+        guard session == mine else { return }
         let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) ?? Locale(identifier: "en-US")
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
@@ -22,6 +27,7 @@ public final class AppleTranscriber: Transcriber {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw TranscriberError.noAudioFormat
         }
+        guard session == mine else { return }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         self.analyzer = analyzer
@@ -38,6 +44,11 @@ public final class AppleTranscriber: Transcriber {
             } catch {}
         }
         try await analyzer.start(inputSequence: stream)
+        guard session == mine else {
+            continuation.finish()
+            await analyzer.cancelAndFinishNow()
+            return
+        }
 
         let engine = AVAudioEngine()
         let node = engine.inputNode
@@ -51,15 +62,15 @@ public final class AppleTranscriber: Transcriber {
     }
 
     public func stop() async {
+        session += 1
+        // Detach this session's objects before awaiting, so a new start() isn't torn down by this stop.
+        let (engine, analyzer, input, results) = (self.engine, self.analyzer, self.input, self.results)
+        (self.engine, self.analyzer, self.input, self.results) = (nil, nil, nil, nil)
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
-        engine = nil
         input?.finish()
-        input = nil
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
-        analyzer = nil
         results?.cancel()
-        results = nil
     }
 
     /// Built outside the main actor: the tap runs on the audio thread.

@@ -167,4 +167,27 @@ import Testing
         #expect(p.tags(now: now) == ["task", "Dec 9 · 8:00a", "15m"])
         #expect(parse("study sat every day 7pm").tags(now: now) == ["habit", "daily · 7:00p", "15m"])
     }
+
+    @Test func pastDateWithoutYearRollsToNextYear() {
+        let past = cal.date(byAdding: .day, value: -3, to: now)!
+        let phrase = past.formatted(.dateTime.month(.abbreviated).day()).lowercased()   // e.g. "nov 17"
+        let p = parse("dentist \(phrase)")
+        #expect(p.dueAt! > now, "\(phrase) → \(p.dueAt!)")
+        #expect(md(p.dueAt) == md(past))
+    }
+
+    @Test func bareHourPicksNextOccurrence() {
+        for text in ["call mom at 8", "call mom 8:00"] {
+            let p = parse(text)
+            #expect(p.title == "Call mom")
+            #expect(p.dueAt! > now, "\(text)")
+            #expect(p.dueAt!.timeIntervalSince(now) <= 12 * 3600, "\(text) → \(p.dueAt!)")
+            #expect([8, 20].contains(cal.component(.hour, from: p.dueAt!)))
+        }
+    }
+
+    @Test func emptyTitleFallsBackToRawText() {
+        #expect(parse("tomorrow 3pm").title == "Tomorrow 3pm")
+        #expect(parse("remind me at 5").title == "Remind me at 5")
+    }
 }

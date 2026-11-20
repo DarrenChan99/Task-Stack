@@ -168,4 +168,11 @@ import Testing
         #expect(NagEngine.iconLevel([a, b, c]) == 3)
         #expect(NagEngine.iconLevel([]) == 0)
     }
+
+    @Test func dueTimeIsPublicForHabitsAndTasks() {
+        var h = Item(kind: .habit, title: "h", habitRule: "1234567@19:00", createdAt: t0)
+        h.id = 1
+        #expect(NagEngine.dueTime(h, now: t0, calendar: cal) == cal.date(bySettingHour: 19, minute: 0, second: 0, of: t0))
+        #expect(NagEngine.dueTime(task(due: t0), now: t0, calendar: cal) == t0)
+    }
 }

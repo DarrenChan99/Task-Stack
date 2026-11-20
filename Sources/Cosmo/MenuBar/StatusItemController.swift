@@ -2,7 +2,7 @@ import AppKit
 
 /// Menu bar icon. States follow the nag ladder: outline (L0), red dot (L1), solid (L2),
 /// solid red + pulse (L3), live minute counter (L4).
-enum IconState: Equatable {
+nonisolated enum IconState: Equatable, Sendable {
     case outline, dot, solid, alert
     case counter(minutes: Int)
 }
@@ -55,7 +55,7 @@ final class StatusItemController {
     // MARK: drawing
 
     /// `design/Mascot.html` tiger head, viewBox 0 0 20 18.
-    static func headPath() -> NSBezierPath {
+    nonisolated static func headPath() -> NSBezierPath {
         let p = NSBezierPath()
         p.move(to: NSPoint(x: 3, y: 7))
         p.line(to: NSPoint(x: 4, y: 2))
@@ -69,7 +69,8 @@ final class StatusItemController {
         return p
     }
 
-    static func image(for state: IconState) -> NSImage {
+    /// nonisolated: NSImage may run the drawing handlers on any thread.
+    nonisolated static func image(for state: IconState) -> NSImage {
         let red = NSColor(red: 1, green: 0x5C / 255, blue: 0x6C / 255, alpha: 1)
         if case .counter(let m) = state {
             let text = NSAttributedString(string: "\(m)m", attributes: [
