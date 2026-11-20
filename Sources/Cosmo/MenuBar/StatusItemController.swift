@@ -1,7 +1,7 @@
 import AppKit
 
-/// Menu bar icon. States follow the nag ladder: outline (L0), red dot (L1), solid (L2),
-/// solid red + pulse (L3), live minute counter (L4).
+/// Menu bar icon: three stripes. States follow the nag ladder: all dim (L0), one lit (L1), two lit (L2),
+/// three red + pulse (L3), red pill with stripes and live minute counter (L4).
 nonisolated enum IconState: Equatable, Sendable {
     case outline, dot, solid, alert
     case counter(minutes: Int)
@@ -54,19 +54,11 @@ final class StatusItemController {
 
     // MARK: drawing
 
-    /// `design/Mascot.html` tiger head, viewBox 0 0 20 18.
-    nonisolated static func headPath() -> NSBezierPath {
-        let p = NSBezierPath()
-        p.move(to: NSPoint(x: 3, y: 7))
-        p.line(to: NSPoint(x: 4, y: 2))
-        p.line(to: NSPoint(x: 8, y: 5))
-        p.line(to: NSPoint(x: 12, y: 5))
-        p.line(to: NSPoint(x: 16, y: 2))
-        p.line(to: NSPoint(x: 17, y: 7))
-        p.curve(to: NSPoint(x: 10, y: 16), controlPoint1: NSPoint(x: 18, y: 11), controlPoint2: NSPoint(x: 15, y: 16))
-        p.curve(to: NSPoint(x: 3, y: 7), controlPoint1: NSPoint(x: 5, y: 16), controlPoint2: NSPoint(x: 2, y: 11))
-        p.close()
-        return p
+    /// Three vertical rounded stripes in a 16×14 box, x offset by `x`.
+    nonisolated static func stripes(x: CGFloat = 0, y: CGFloat = 0) -> [NSBezierPath] {
+        (0..<3).map { i in
+            NSBezierPath(roundedRect: NSRect(x: x + CGFloat(i) * 6.5, y: y, width: 3, height: 14), xRadius: 1.5, yRadius: 1.5)
+        }
     }
 
     /// nonisolated: NSImage may run the drawing handlers on any thread.
@@ -76,37 +68,26 @@ final class StatusItemController {
             let text = NSAttributedString(string: "\(m)m", attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white,
             ])
-            let size = NSSize(width: ceil(text.size().width) + 12, height: 16)
+            let size = NSSize(width: 7 + 16 + 5 + ceil(text.size().width) + 7, height: 18)
             return NSImage(size: size, flipped: false) { r in
                 red.setFill()
-                NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
-                text.draw(at: NSPoint(x: 6, y: (r.height - text.size().height) / 2))
+                NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9).fill()
+                NSColor.white.setFill()
+                stripes(x: 7, y: 2).forEach { $0.fill() }
+                text.draw(at: NSPoint(x: 7 + 16 + 5, y: (r.height - text.size().height) / 2))
                 return true
             }
         }
-        let img = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
-            let head = headPath()
-            switch state {
-            case .outline, .dot:
-                NSColor.labelColor.setStroke()
-                head.lineWidth = 1.5
-                head.stroke()
-                if state == .dot {
-                    red.setFill()
-                    NSBezierPath(ovalIn: NSRect(x: 14.5, y: 11.5, width: 5.5, height: 5.5)).fill()
-                }
-            case .solid:
-                NSColor.labelColor.setFill()
-                head.fill()
-            case .alert:
-                red.setFill()
-                head.fill()
-            case .counter: break
+        let lit = switch state { case .outline: 0; case .dot: 1; case .solid: 2; default: 3 }
+        let img = NSImage(size: NSSize(width: 16, height: 14), flipped: false) { _ in
+            for (i, stripe) in stripes().enumerated() {
+                (state == .alert ? red : NSColor.black.withAlphaComponent(i < lit ? 1 : 0.35)).setFill()
+                stripe.fill()
             }
             return true
         }
-        // Template only when the image has no color, so the system tints it for light/dark menu bars.
-        img.isTemplate = state == .outline || state == .solid
+        // Template unless red, so the system tints it for light/dark menu bars (alpha carries dim vs lit).
+        img.isTemplate = state != .alert
         return img
     }
 }

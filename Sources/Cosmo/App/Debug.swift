@@ -29,7 +29,7 @@ enum Debug {
         guard let path = UserDefaults.standard.string(forKey: "iconSheet") else { return }
         let states: [IconState] = [.outline, .dot, .solid, .alert, .counter(minutes: 50)]
         let scale: CGFloat = 4
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(60 * CGFloat(states.count) * scale), pixelsHigh: Int(2 * 26 * scale),
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(76 * CGFloat(states.count) * scale), pixelsHigh: Int(2 * 26 * scale),
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                    bytesPerRow: 0, bitsPerPixel: 0)!
         NSGraphicsContext.saveGraphicsState()
@@ -37,11 +37,11 @@ enum Debug {
         for (row, appearance) in [NSAppearance.Name.darkAqua, .aqua].enumerated() {
             NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
                 (appearance == .darkAqua ? NSColor(white: 0.15, alpha: 1) : NSColor(white: 0.92, alpha: 1)).setFill()
-                NSRect(x: 0, y: CGFloat(row) * 26 * scale, width: 60 * CGFloat(states.count) * scale, height: 26 * scale).fill()
+                NSRect(x: 0, y: CGFloat(row) * 26 * scale, width: 76 * CGFloat(states.count) * scale, height: 26 * scale).fill()
                 for (i, state) in states.enumerated() {
                     let img = StatusItemController.image(for: state)
                     let size = NSSize(width: img.size.width * scale, height: img.size.height * scale)
-                    let origin = NSPoint(x: CGFloat(i) * 60 * scale + 8 * scale, y: CGFloat(row) * 26 * scale + 4 * scale)
+                    let origin = NSPoint(x: CGFloat(i) * 76 * scale + 8 * scale, y: CGFloat(row) * 26 * scale + 4 * scale)
                     if img.isTemplate {
                         // the menu bar tints template images with the label colour
                         let tinted = NSImage(size: img.size, flipped: false) { r in
