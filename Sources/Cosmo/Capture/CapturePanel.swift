@@ -40,6 +40,11 @@ final class CaptureController {
     private let panel = FloatingPanel(size: CaptureController.size, level: .floating)
     private let service: CaptureService
     private let calendar: CalendarService
+    private let store: Store
+    /// Model generator warmed when the pill opens; nil when Apple Intelligence isn't available.
+    private var generate: (@Sendable (String) async throws -> [CaptureLLM.Item])?
+    /// Save waiting on the model; ⌘Z before it lands cancels it.
+    private var pending: Task<Void, Never>?
     private let transcriber: Transcriber = AppleTranscriber()
     private var keyMonitor: Any?
     private var logId: Int64?
@@ -49,6 +54,7 @@ final class CaptureController {
     init(store: Store, calendar: CalendarService) {
         service = CaptureService(store: store)
         self.calendar = calendar
+        self.store = store
         panel.hasShadow = false
         panel.host(CaptureView(model: model, onSubmit: { [weak self] in self?.submit() },
                                onUndo: { [weak self] in self?.undo() },
@@ -64,6 +70,8 @@ final class CaptureController {
     func open() {
         cancelTimers()
         logId = nil
+        pending = nil
+        generate = CaptureLLM.warmed()
         model.text = ""
         model.transcript = ""
         model.saved = []
@@ -111,16 +119,21 @@ final class CaptureController {
         guard model.phase == .listening || model.phase == .typing else { return }
         guard !text.isEmpty else { return close() }
         Task { await transcriber.stop() }
-        do {
-            let parsed = RuleParser.parseMany(text)
-            let (_, logId) = try service.capture(parsed, raw: text, addEvent: calendar.add)
-            self.logId = logId
-            model.saved = parsed
-        } catch {
-            NSLog("Cosmo capture failed: \(error)")
-            return close()
+        // Rule result shows at once; the save waits for the model (≤ CaptureLLM.timeout) and the pill swaps in its result.
+        model.saved = RuleParser.parseMany(text)
+        let task = Task {
+            let parsed = await parse(text, generate: generate)
+            guard !Task.isCancelled else { return }
+            do {
+                logId = try service.capture(parsed, raw: text, addEvent: calendar.add).logId
+                model.saved = parsed
+            } catch {
+                NSLog("Cosmo capture failed: \(error)")
+            }
+            pending = nil
         }
-        // glow 300ms → shrink 400ms → Undo chip alone → gone at 4s
+        pending = task
+        // glow 300ms → shrink 400ms → Undo chip alone → gone at 4s (the save finishes even if the pill has closed)
         model.phase = .saved
         after(0.3) { self.model.phase = .shrinking }
         after(1.4) { self.model.phase = .chip }
@@ -129,12 +142,26 @@ final class CaptureController {
 
     /// Typed into the panel's add field: same parse and save as the pill, no pill.
     func save(_ text: String) {
-        do { _ = try service.capture(text, addEvent: calendar.add) } catch { NSLog("Cosmo capture failed: \(error)") }
+        Task {
+            let parsed = await parse(text, generate: CaptureLLM.warmed())
+            do { _ = try service.capture(parsed, raw: text, addEvent: calendar.add) } catch { NSLog("Cosmo capture failed: \(error)") }
+        }
+    }
+
+    /// One model call per capture (counted for Settings); rules when the model is off.
+    private func parse(_ text: String, generate: (@Sendable (String) async throws -> [CaptureLLM.Item])?) async -> [ParsedCapture] {
+        guard let generate else { return RuleParser.parseMany(text) }
+        store.recordLLMCall()
+        return await CaptureLLM.parse(text, generate: generate)
     }
 
     func undo() {
-        guard let logId else { return }
-        _ = try? service.undo(logId: logId, removeEvent: calendar.remove)
+        if let pending {
+            pending.cancel()
+            self.pending = nil
+        } else if let logId {
+            _ = try? service.undo(logId: logId, removeEvent: calendar.remove)
+        }
         close()
     }
 
@@ -155,7 +182,7 @@ final class CaptureController {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
             if event.keyCode == 53 { self.close(); return nil }   // Esc
-            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "z", self.logId != nil {
+            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "z", self.logId != nil || self.pending != nil {
                 self.undo()
                 return nil
             }

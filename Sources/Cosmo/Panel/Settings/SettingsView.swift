@@ -31,6 +31,10 @@ struct SettingsView: View {
                     }
                 }
             }
+            group("On-device model") {
+                row("Apple Intelligence") { Text(CaptureLLM.status).font(.system(size: 12)).foregroundStyle(Theme.meta) }
+                row("Calls today") { Text("\(model.store.llmCallsToday())").font(Theme.mono(12)).foregroundStyle(Theme.meta) }
+            }
             group("Nagging") {
                 row("Push strength") {
                     HStack(spacing: 8) {

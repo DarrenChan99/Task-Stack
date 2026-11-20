@@ -9,6 +9,7 @@ import AppKit
 /// -openPanel YES   open the panel at launch
 /// -tab week|stats  start the panel on that tab
 /// -captureText S  open the capture pill in typing mode with S
+/// -captureSubmit YES  …and press Enter on it (end-to-end save, model included)
 /// -snapshotTakeover PATH  same, for the first takeover/decision card
 /// -iconSheet PATH  render every menu bar icon state (×4, dark and light) to a PNG and quit
 /// -snapshot PATH   render the open panel to a PNG and quit (for checking layout without screen access)

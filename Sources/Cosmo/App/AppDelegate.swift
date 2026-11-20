@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             capture.listenOnOpen = false
             capture.open()
             capture.model.text = text
+            if args.bool(forKey: "captureSubmit") { capture.submit() }
             Debug.snapshotIfRequested(capture.window)
         } else if args.bool(forKey: "openPanel") {
             panel.show()
