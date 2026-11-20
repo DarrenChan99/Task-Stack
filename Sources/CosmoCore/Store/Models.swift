@@ -2,7 +2,8 @@ import Foundation
 import GRDB
 
 public enum ItemKind: String, Codable, Sendable, CaseIterable, DatabaseValueConvertible {
-    case task, habit, reminder
+    /// `.event` only appears on a parsed capture: CaptureService saves it to the calendar (or as a reminder), never as an item.
+    case task, habit, reminder, event
 }
 
 /// V1 `item` table. Columns for later features (prepParentId, scheduledStart) are kept so no migration rewrite is needed.
@@ -49,6 +50,10 @@ public struct CaptureLog: Codable, Sendable, FetchableRecord, MutablePersistable
     public var itemId: Int64?
     public var at: Date
     public var undoneAt: Date?
+    /// Rows from one multi-item capture point at the first row's id (nil on the first row itself).
+    public var captureId: Int64?
+    /// Calendar event created instead of an item.
+    public var eventId: String?
 
     public init(rawText: String, parsedJSON: String, itemId: Int64?, at: Date) {
         self.rawText = rawText

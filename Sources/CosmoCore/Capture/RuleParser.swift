@@ -45,6 +45,26 @@ public enum RuleParser {
     static let defaultDayMinute = 9 * 60
     static let tonightMinute = 20 * 60
     static let maxTitleWords = 6
+    static let defaultEventMinutes = 60
+    static let eventPattern = #"\b(meeting|meet|call|appointment|appt|dentist|doctor|interview|lunch|dinner|coffee|class|lesson|practice|party)\b|\bat\s+(?!the\b)[a-z]"#
+
+    /// Several captures in one breath: split on "and then", ";", newlines and "also". A bare "and" splits only when
+    /// what's before it already has a date or habit ("dentist 3pm and finish essay"), so "salt and pepper" stays whole.
+    public static func parseMany(_ raw: String, now: Date = .now, calendar: Calendar = .current) -> [ParsedCapture] {
+        var out: [ParsedCapture] = []
+        for part in raw.split(separator: #/(?i)\s+and\s+then\s+|;|\n|,?\s+also\s+/#) {
+            var rest = String(part).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rest.isEmpty else { continue }
+            while let r = rest.firstRange(of: #/(?i)\s+and\s+/#) {
+                let left = parse(String(rest[..<r.lowerBound]), now: now, calendar: calendar)
+                guard left.dueAt != nil || left.habitRule != nil else { break }
+                out.append(left)
+                rest = String(rest[r.upperBound...])
+            }
+            out.append(parse(rest, now: now, calendar: calendar))
+        }
+        return out.isEmpty ? [parse(raw, now: now, calendar: calendar)] : out
+    }
 
     public static func parse(_ raw: String, now: Date = .now, calendar: Calendar = .current) -> ParsedCapture {
         var text = " " + raw.trimmingCharacters(in: .whitespacesAndNewlines) + " "
@@ -64,12 +84,18 @@ public enum RuleParser {
             dueAt = takeDate(from: &text, now: now, calendar: calendar)
         }
 
+        // ponytail: keyword list; the LLM labels events properly.
+        if kind == .task, dueAt != nil, raw.range(of: timeToken, options: [.regularExpression, .caseInsensitive]) != nil,
+           text.range(of: eventPattern, options: [.regularExpression, .caseInsensitive]) != nil {
+            kind = .event
+        }
+
         var estimate: Int?
         if let m = take(#"\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h)\b"#, from: &text), let n = Double(m[1]) {
             estimate = Int((m[2].hasPrefix("h") ? n * 60 : n).rounded())
         }
-        let estimateMin = estimate ?? (kind == .reminder ? 0 : defaultTaskEstimate)
-        if estimateMin >= 60 { isFocus = true }
+        let estimateMin = estimate ?? (kind == .reminder ? 0 : kind == .event ? defaultEventMinutes : defaultTaskEstimate)
+        if estimateMin >= 60 && kind != .event { isFocus = true }
 
         let parsedTitle = title(from: text)
         return ParsedCapture(kind: kind, title: parsedTitle.isEmpty ? title(from: raw) : parsedTitle, notes: raw, dueAt: dueAt,

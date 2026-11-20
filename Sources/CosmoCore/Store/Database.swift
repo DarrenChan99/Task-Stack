@@ -57,6 +57,12 @@ public final class Store: Sendable {
                 t.column("undoneAt", .datetime)
             }
         }
+        m.registerMigration("v2-multiCapture") { db in
+            try db.alter(table: "captureLog") { t in
+                t.add(column: "captureId", .integer)
+                t.add(column: "eventId", .text)
+            }
+        }
         return m
     }
 

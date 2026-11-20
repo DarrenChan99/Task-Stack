@@ -29,6 +29,7 @@ final class AppModel {
     @ObservationIgnored var onSnooze: (Item) -> Void = { _ in }
     @ObservationIgnored var onItemsChanged: () -> Void = {}
     @ObservationIgnored var onPanelHeight: (CGFloat) -> Void = { _ in }
+    @ObservationIgnored var calendar: CalendarService?
     @ObservationIgnored var onClosePanel: () -> Void = {}
     /// Saves typed text through the same capture path as dictation.
     @ObservationIgnored var onAddText: (String) -> Void = { _ in }

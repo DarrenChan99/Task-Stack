@@ -22,6 +22,7 @@ cat > $app/Contents/Info.plist <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Cosmo listens when you open the capture pill.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Cosmo shows your events next to your tasks and adds events you dictate.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Cosmo turns what you say into tasks on this Mac.</string>
 </dict></plist>
 PLIST

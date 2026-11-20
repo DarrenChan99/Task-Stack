@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var model: AppModel
     @State private var strength = 3.0          // 1 Gentle … 3 Max; stored as push multiplier 4 - strength
+    @State private var calendarId = ""
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -18,6 +19,17 @@ struct SettingsView: View {
             }
             group("Capture") {
                 row("Hotkey") { KeyboardShortcuts.Recorder(for: .capture) }
+            }
+            if let cal = model.calendar, cal.hasAccess {
+                group("Calendar") {
+                    row("New events go to") {
+                        Picker("", selection: $calendarId) {
+                            Text("Default").tag("")
+                            ForEach(cal.writableCalendars, id: \.calendarIdentifier) { Text($0.title).tag($0.calendarIdentifier) }
+                        }
+                        .labelsHidden().fixedSize()
+                    }
+                }
             }
             group("Nagging") {
                 row("Push strength") {
@@ -37,7 +49,9 @@ struct SettingsView: View {
         .foregroundStyle(Theme.text)
         .onAppear {
             strength = 4 - ((try? model.store.setting("push")).flatMap(Double.init) ?? 1)
+            calendarId = model.calendar?.targetCalendarId ?? ""
         }
+        .onChange(of: calendarId) { _, id in model.calendar?.targetCalendarId = id }
         .onChange(of: strength) { _, v in try? model.store.setSetting("push", String(4 - v)) }
         .onChange(of: launchAtLogin) { _, on in
             do {

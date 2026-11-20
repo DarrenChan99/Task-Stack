@@ -190,4 +190,36 @@ import Testing
         #expect(parse("tomorrow 3pm").title == "Tomorrow 3pm")
         #expect(parse("remind me at 5").title == "Remind me at 5")
     }
+
+    // MARK: multi-item + events
+
+    func many(_ s: String) -> [ParsedCapture] { RuleParser.parseMany(s, now: now, calendar: cal) }
+
+    @Test func parseManySplitsTheVerificationSentence() {
+        let ps = many("dentist friday 3pm and finish essay by thursday, also gym every day at 7")
+        #expect(ps.map(\.kind) == [.event, .task, .habit])
+        #expect(ps.map(\.title) == ["Dentist", "Finish essay", "Gym"])
+        #expect(hm(ps[0].dueAt) == [15, 0])
+    }
+
+    @Test func parseManySplitsOnSeparators() {
+        #expect(many("email prof; buy milk\nwalk dog").count == 3)
+        #expect(many("email prof and then buy milk").count == 2)
+        #expect(many("email prof also buy milk").map(\.title) == ["Email prof", "Buy milk"])
+    }
+
+    @Test func plainAndStaysOneItem() {
+        #expect(many("buy salt and pepper").map(\.title) == ["Buy salt and pepper"])
+        #expect(many("call mom and dad at 5").count == 1)
+    }
+
+    @Test func timedMeetingCallOrPlaceIsAnEvent() {
+        #expect(parse("team meeting tomorrow 10am").kind == .event)
+        #expect(parse("call with Sam friday 2pm").kind == .event)
+        #expect(parse("lunch at Tartine tomorrow noon").kind == .event)
+        #expect(parse("team meeting tomorrow 10am").estimateMin == 60)
+        #expect(parse("submit essay friday 3pm").kind == .task)
+        #expect(parse("team meeting notes").kind == .task)      // no time → not an event
+        #expect(parse("remind me to call mom at 5pm").kind == .reminder)
+    }
 }

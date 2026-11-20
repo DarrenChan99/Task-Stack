@@ -9,25 +9,32 @@ struct CaptureView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        // Bottom-aligned: the pill stays put above the Dock and one tag row per parsed item stacks above it.
         VStack(spacing: 4) {
+            Spacer(minLength: 0)
+            if model.phase == .typing || (model.phase == .listening && !model.text.isEmpty) {
+                ForEach(Array(model.tagRows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 5) {
+                        if let title = row.title {
+                            Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Theme.pillBG, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        ForEach(row.tags, id: \.self) { tag in
+                            Text(tag).font(Theme.mono(11)).foregroundStyle(Theme.text.opacity(0.75)).fixedSize()
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Theme.pillBG, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: CaptureController.size.width - 12)
+                }
+            }
             switch model.phase {
             case .listening, .typing: input
             case .saved, .shrinking: saved
             case .chip: chip
             }
-            if model.phase == .typing || (model.phase == .listening && !model.text.isEmpty) {
-                HStack(spacing: 6) {
-                    ForEach(model.tags, id: \.self) { tag in
-                        Text(tag).font(Theme.mono(11)).foregroundStyle(Theme.text.opacity(0.75))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    Spacer()
-                }
-                .padding(.leading, 12)
-                .frame(width: 220)
-            }
-            Spacer(minLength: 0)
         }
         .frame(width: CaptureController.size.width, height: CaptureController.size.height)
         .foregroundStyle(Theme.text)
@@ -77,10 +84,10 @@ struct CaptureView: View {
 
     private var saved: some View {
         let shrunk = model.phase == .shrinking
-        let p = model.saved
+        let p = model.saved.count == 1 ? model.saved.first : nil
         let tag = p.flatMap { $0.tags(now: .now).dropFirst().first }
         return HStack(spacing: 10) {
-            (Text(p?.title ?? "").bold() + Text(!shrunk && tag != nil ? " · \(tag!)" : ""))
+            (Text(p?.title ?? "\(model.saved.count) saved").bold() + Text(!shrunk && tag != nil ? " · \(tag!)" : ""))
                 .font(.system(size: 12)).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Undo", action: onUndo).buttonStyle(CosmoButtonStyle(height: shrunk ? 24 : 26, fontSize: 11, radius: 13))

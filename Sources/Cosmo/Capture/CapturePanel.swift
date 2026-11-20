@@ -14,12 +14,15 @@ final class CaptureModel {
     var phase = Phase.listening
     var text = ""
     var levels = [Float](repeating: 0, count: 9)
-    var saved: ParsedCapture?
+    var saved: [ParsedCapture] = []
     /// Last text the transcriber wrote; any other edit means the user typed.
     @ObservationIgnored var transcript = ""
 
-    var tags: [String] {
-        text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : RuleParser.parse(text).tags(now: .now)
+    /// One row per parsed item (at most `maxRows`). A lone item needs no title (the text is right there) and keeps its estimate.
+    var tagRows: [(title: String?, tags: [String])] {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        let parsed = RuleParser.parseMany(text).prefix(CaptureController.maxRows)
+        return parsed.map { p in parsed.count == 1 ? (nil, p.tags(now: .now)) : (p.title, Array(p.tags(now: .now).prefix(2))) }
     }
 
     func push(level: Float) {
@@ -31,18 +34,21 @@ final class CaptureModel {
 /// Bottom-center pill: listens on open, any keystroke or click switches to typing, Enter saves, Esc closes,
 /// ⌘Z or Undo reverses the capture while the chip is up.
 final class CaptureController {
-    static let size = NSSize(width: 260, height: 72)
+    static let maxRows = 4
+    static let size = NSSize(width: 260, height: 56 + CGFloat(maxRows) * 22)
     let model = CaptureModel()
     private let panel = FloatingPanel(size: CaptureController.size, level: .floating)
     private let service: CaptureService
+    private let calendar: CalendarService
     private let transcriber: Transcriber = AppleTranscriber()
     private var keyMonitor: Any?
     private var logId: Int64?
     private var timers: [DispatchWorkItem] = []
     var listenOnOpen = true
 
-    init(store: Store) {
+    init(store: Store, calendar: CalendarService) {
         service = CaptureService(store: store)
+        self.calendar = calendar
         panel.hasShadow = false
         panel.host(CaptureView(model: model, onSubmit: { [weak self] in self?.submit() },
                                onUndo: { [weak self] in self?.undo() },
@@ -60,7 +66,7 @@ final class CaptureController {
         logId = nil
         model.text = ""
         model.transcript = ""
-        model.saved = nil
+        model.saved = []
         model.levels = .init(repeating: 0, count: 9)
         model.phase = listenOnOpen ? .listening : .typing
         let visible = FloatingPanel.activeScreen.visibleFrame
@@ -106,9 +112,10 @@ final class CaptureController {
         guard !text.isEmpty else { return close() }
         Task { await transcriber.stop() }
         do {
-            let (_, logId) = try service.capture(text)
+            let parsed = RuleParser.parseMany(text)
+            let (_, logId) = try service.capture(parsed, raw: text, addEvent: calendar.add)
             self.logId = logId
-            model.saved = RuleParser.parse(text)
+            model.saved = parsed
         } catch {
             NSLog("Cosmo capture failed: \(error)")
             return close()
@@ -122,12 +129,12 @@ final class CaptureController {
 
     /// Typed into the panel's add field: same parse and save as the pill, no pill.
     func save(_ text: String) {
-        do { _ = try service.capture(text) } catch { NSLog("Cosmo capture failed: \(error)") }
+        do { _ = try service.capture(text, addEvent: calendar.add) } catch { NSLog("Cosmo capture failed: \(error)") }
     }
 
     func undo() {
         guard let logId else { return }
-        _ = try? service.undo(logId: logId)
+        _ = try? service.undo(logId: logId, removeEvent: calendar.remove)
         close()
     }
 
