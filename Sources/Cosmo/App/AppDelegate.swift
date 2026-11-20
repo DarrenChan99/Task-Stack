@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status = StatusItemController { [weak self] in self?.panel.toggle() }
         panel.anchor = { [weak self] in self?.status.buttonFrame }
         model.onPanelHeight = { [weak self] in self?.panel.fit(height: $0) }
+        model.onClosePanel = { [weak self] in if self?.panel.pinned == false { self?.panel.close() } }   // a pinned (L3) panel stays
         capture = CaptureController(store: store)
         model.onCapture = { [weak self] in self?.capture.open() }
         nags = NagScheduler(store: store, model: model, status: status, panel: panel)

@@ -27,6 +27,7 @@ final class AppModel {
     @ObservationIgnored var onSnooze: (Item) -> Void = { _ in }
     @ObservationIgnored var onItemsChanged: () -> Void = {}
     @ObservationIgnored var onPanelHeight: (CGFloat) -> Void = { _ in }
+    @ObservationIgnored var onClosePanel: () -> Void = {}
 
     init(store: Store) {
         self.store = store

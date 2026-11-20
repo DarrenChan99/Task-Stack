@@ -25,7 +25,9 @@ struct PanelRootView: View {
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .cosmoGlass()
         .foregroundStyle(Theme.text)
-        .onExitCommand { model.endSelection() }
+        .onExitCommand {
+            if model.selecting { model.endSelection() } else if model.showSettings { model.showSettings = false } else { model.onClosePanel() }
+        }
     }
 
     private var header: some View {

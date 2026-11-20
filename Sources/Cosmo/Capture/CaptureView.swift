@@ -9,7 +9,7 @@ struct CaptureView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 4) {
             switch model.phase {
             case .listening, .typing: input
             case .saved, .shrinking: saved
@@ -24,8 +24,8 @@ struct CaptureView: View {
                     }
                     Spacer()
                 }
-                .padding(.leading, 14)
-                .frame(width: 300)
+                .padding(.leading, 12)
+                .frame(width: 220)
             }
             Spacer(minLength: 0)
         }
@@ -37,16 +37,16 @@ struct CaptureView: View {
     }
 
     private var input: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 10) {
             if model.phase == .listening {
-                Circle().fill(Theme.pink).frame(width: 11, height: 11)
-                    .shadow(color: Theme.pink.opacity(0.7), radius: 6)
-                    .background(Circle().fill(Theme.pink.opacity(0.2)).frame(width: 19, height: 19))
+                Circle().fill(Theme.pink).frame(width: 8, height: 8)
+                    .shadow(color: Theme.pink.opacity(0.7), radius: 4)
+                    .background(Circle().fill(Theme.pink.opacity(0.2)).frame(width: 14, height: 14))
             }
             ZStack {
                 TextField("", text: $model.text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .tint(Theme.pink)
                     .focused($focused)
                     .onSubmit(onSubmit)
@@ -55,10 +55,10 @@ struct CaptureView: View {
                     }
                     .opacity(model.phase == .listening && model.text.isEmpty ? 0 : 1)
                 if model.phase == .listening && model.text.isEmpty {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 3.5) {
                         ForEach(model.levels.indices, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 3).fill(Theme.pink)
-                                .frame(width: 6, height: 6 + CGFloat(model.levels[i]) * 14)
+                            RoundedRectangle(cornerRadius: 2).fill(Theme.pink)
+                                .frame(width: 4, height: 4 + CGFloat(model.levels[i]) * 10)
                         }
                     }
                     .animation(.easeOut(duration: 0.08), value: model.levels)
@@ -66,11 +66,11 @@ struct CaptureView: View {
                 }
             }
         }
-        .padding(.horizontal, 22)
-        .frame(width: 300, height: 60)
+        .padding(.horizontal, 16)
+        .frame(width: 220, height: 40)
         .background(Theme.pillBG, in: Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(model.phase == .typing ? 0.14 : 0.1)))
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
+        .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
         .contentShape(Capsule())
         .onTapGesture { onType(); focused = true }
     }
@@ -81,16 +81,16 @@ struct CaptureView: View {
         let tag = p.flatMap { $0.tags(now: .now).dropFirst().first }
         return HStack(spacing: 10) {
             (Text(p?.title ?? "").bold() + Text(!shrunk && tag != nil ? " · \(tag!)" : ""))
-                .font(.system(size: 13)).lineLimit(1).truncationMode(.tail)
+                .font(.system(size: 12)).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Undo", action: onUndo).buttonStyle(CosmoButtonStyle(height: shrunk ? 30 : 32, fontSize: 12, radius: 16))
+            Button("Undo", action: onUndo).buttonStyle(CosmoButtonStyle(height: shrunk ? 24 : 26, fontSize: 11, radius: 13))
         }
-        .padding(.leading, shrunk ? 18 : 20).padding(.trailing, 8)
-        .frame(width: shrunk ? 200 : 300, height: shrunk ? 44 : 48)
+        .padding(.leading, shrunk ? 14 : 16).padding(.trailing, 6)
+        .frame(width: shrunk ? 160 : 220, height: shrunk ? 34 : 40)
         .background(Theme.pillBG.opacity(shrunk ? 0.85 : 1), in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.green.opacity(shrunk ? 0.45 : 1), lineWidth: shrunk ? 1 : 1.5))
         .shadow(color: Theme.green.opacity(shrunk ? 0 : 0.45), radius: 9)
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
+        .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
         .opacity(shrunk ? 0.85 : 1)
     }
 
@@ -103,7 +103,7 @@ struct CaptureView: View {
                     .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.white.opacity(0.14)))
             }
         }
-        .buttonStyle(CosmoButtonStyle(height: 30, fontSize: 12, radius: 15))
+        .buttonStyle(CosmoButtonStyle(height: 26, fontSize: 11, radius: 13))
         .opacity(0.6)
     }
 }

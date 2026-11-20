@@ -31,7 +31,7 @@ final class CaptureModel {
 /// Bottom-center pill: listens on open, any keystroke or click switches to typing, Enter saves, Esc closes,
 /// ⌘Z or Undo reverses the capture while the chip is up.
 final class CaptureController {
-    static let size = NSSize(width: 340, height: 130)
+    static let size = NSSize(width: 260, height: 72)
     let model = CaptureModel()
     private let panel = FloatingPanel(size: CaptureController.size, level: .floating)
     private let service: CaptureService
@@ -64,7 +64,7 @@ final class CaptureController {
         model.levels = .init(repeating: 0, count: 9)
         model.phase = listenOnOpen ? .listening : .typing
         let visible = FloatingPanel.activeScreen.visibleFrame
-        panel.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + 48))
+        panel.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + 12))
         panel.makeKeyAndOrderFront(nil)
         installKeys()
         if listenOnOpen { startListening() }

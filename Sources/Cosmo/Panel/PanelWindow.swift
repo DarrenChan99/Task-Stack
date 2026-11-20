@@ -64,6 +64,8 @@ final class PanelController {
             outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, !self.pinned else { return }
+                    // A click on the menu bar icon is the toggle's job; closing here would let toggle() reopen it.
+                    if let a = self.anchor(), NSMouseInRect(NSEvent.mouseLocation, a, false) { return }
                     self.close()
                 }
             }
