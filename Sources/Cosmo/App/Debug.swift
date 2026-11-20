@@ -2,6 +2,8 @@ import AppKit
 
 /// Debug launch arguments (`open build/Cosmo.app --args -fast YES`):
 /// -fast YES        nag timings in seconds instead of minutes
+/// -db PATH         use a scratch database instead of ~/Library/Application Support/Cosmo/cosmo.sqlite
+/// -seed YES        insert sample items
 /// -openPanel YES   open the panel at launch
 /// -snapshot PATH   render the open panel to a PNG and quit (for checking layout without screen access)
 enum Debug {

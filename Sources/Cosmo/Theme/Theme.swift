@@ -74,6 +74,7 @@ struct CosmoButtonStyle: ButtonStyle {
     var height: CGFloat = 36
     var fontSize: CGFloat = 13
     var fill = false
+    var radius: CGFloat? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         let (bg, fg, border): (Color, Color, Color) = switch kind {
@@ -82,14 +83,15 @@ struct CosmoButtonStyle: ButtonStyle {
         case .red: (Theme.red.opacity(0.18), Color(hex: 0xFFD6DA), Theme.red.opacity(0.5))
         case .plain: (Color.white.opacity(configuration.isPressed ? 0.08 : 0), Theme.text, Theme.hairline)
         }
-        configuration.label
+        let r = radius ?? (height >= 36 ? 11 : 9)
+        return configuration.label
             .font(.system(size: fontSize, weight: .semibold))
             .padding(.horizontal, 14)
             .frame(maxWidth: fill ? .infinity : nil)
             .frame(height: height)
             .foregroundStyle(fg)
-            .background(bg, in: RoundedRectangle(cornerRadius: height >= 36 ? 11 : 9))
-            .overlay(RoundedRectangle(cornerRadius: height >= 36 ? 11 : 9).strokeBorder(border))
+            .background(bg, in: RoundedRectangle(cornerRadius: r))
+            .overlay(RoundedRectangle(cornerRadius: r).strokeBorder(border))
             .contentShape(Rectangle())
     }
 }

@@ -1,0 +1,360 @@
+import CosmoCore
+import SwiftUI
+
+enum Fmt {
+    /// 135 → "2h 15m", 65 → "1h 05m", 45 → "45m"
+    static func duration(_ min: Int) -> String {
+        min < 60 ? "\(min)m" : String(format: "%dh %02dm", min / 60, min % 60)
+    }
+
+    /// Short estimate for rows: 120 → "2h", 90 → "90m"
+    static func estimate(_ min: Int) -> String {
+        min >= 120 && min % 60 == 0 ? "\(min / 60)h" : "\(min)m"
+    }
+
+    /// "9:00p"
+    static func time(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mma"
+        return f.string(from: d).lowercased().replacingOccurrences(of: "m", with: "")
+    }
+
+    static func weekday(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated)) }
+
+    /// "Due 9:00p" today, "Due Sat 9:00a" otherwise, "Overdue · 9:00a" in the past.
+    static func due(_ d: Date, now: Date) -> String {
+        let cal = Calendar.current
+        if d < now { return cal.isDate(d, inSameDayAs: now) ? "Was due \(time(d))" : "Was due \(weekday(d)) \(time(d))" }
+        return cal.isDate(d, inSameDayAs: now) ? "Due \(time(d))" : "Due \(weekday(d)) \(time(d))"
+    }
+}
+
+struct TodayView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        let g = model.groups
+        VStack(alignment: .leading, spacing: 12) {
+            ProgressHeader(progress: Progress.make(g, checkedHabits: model.checkedToday))
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !g.focus.isEmpty {
+                        Section(icon: "scope", tint: Theme.amber, name: "Focus",
+                                total: Fmt.duration(g.focus.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
+                            VStack(spacing: 8) { ForEach(g.focus) { FocusCard(item: $0, model: model) } }
+                        }
+                    }
+                    if !g.tasks.isEmpty {
+                        Section(icon: "checkmark", tint: nil, name: "Tasks",
+                                total: Fmt.duration(g.tasks.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
+                            VStack(spacing: 0) { ForEach(g.tasks) { TaskRow(item: $0, model: model) } }
+                        }
+                    }
+                    if !g.habits.isEmpty {
+                        Section(icon: "arrow.triangle.2.circlepath", tint: Theme.green, name: "Habits",
+                                total: "\(g.habits.filter { model.checkedToday.contains($0.id!) }.count) of \(g.habits.count)") {
+                            VStack(spacing: 0) { ForEach(g.habits) { TaskRow(item: $0, model: model) } }
+                        }
+                    }
+                    if !g.comingUp.isEmpty {
+                        Section(icon: "calendar", tint: nil, name: "Coming up", total: nil) {
+                            VStack(spacing: 0) { ForEach(g.comingUp) { ComingUpLine(item: $0) } }
+                        }
+                    }
+                }
+            }
+            BottomPill(model: model)
+        }
+    }
+}
+
+private struct ProgressHeader: View {
+    let progress: CosmoCore.Progress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(progress.done) of \(progress.total) done").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text("\(progress.percent)%").font(Theme.mono(12)).foregroundStyle(Theme.meta)
+            }
+            GeometryReader { geo in
+                let gaps = CGFloat(max(progress.segments.count - 1, 0)) * 2
+                let total = CGFloat(progress.segments.map(\.weight).reduce(0, +))
+                HStack(spacing: 2) {
+                    ForEach(Array(progress.segments.enumerated()), id: \.offset) { _, s in
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(s.done ? Theme.green : s.isFocus ? Theme.amber.opacity(0.35) : Color.white.opacity(0.14))
+                            .frame(width: total > 0 ? max(0, (geo.size.width - gaps) * CGFloat(s.weight) / total) : 0)
+                    }
+                }
+            }
+            .frame(height: 8)
+        }
+        .padding(.horizontal, 2)
+    }
+}
+
+private struct Section<Content: View>: View {
+    let icon: String
+    let tint: Color?
+    let name: String
+    let total: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(tint ?? Theme.text)
+                    .frame(width: 22, height: 22)
+                    .background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.15), in: RoundedRectangle(cornerRadius: 7))
+                Text(name).font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if let total { Text(total).font(Theme.mono(12)).foregroundStyle(Theme.meta) }
+            }
+            .padding(.horizontal, 4).padding(.bottom, 6)
+            content
+        }
+    }
+}
+
+/// Round check for tasks, rounded square for habits, select box in multi-select.
+private struct CheckButton: View {
+    let item: Item
+    @Bindable var model: AppModel
+
+    var body: some View {
+        let id = item.id ?? -1
+        if model.selecting {
+            let on = model.selection.contains(id)
+            Button { model.toggleSelect(item) } label: {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(on ? Theme.text : Theme.text.opacity(0.45), lineWidth: 1.5)
+                    .background(on ? Theme.text : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(on ? "Selected" : "Select")
+        } else {
+            let done = item.kind == .habit ? model.checkedToday.contains(id) : item.completedAt != nil
+            let stroke = done ? Theme.green : Theme.text.opacity(0.45)
+            Button { model.toggleDone(item) } label: {
+                Group {
+                    if item.kind == .habit {
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(stroke, lineWidth: 1.5)
+                            .background(done ? Theme.green : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    } else {
+                        Circle().strokeBorder(stroke, lineWidth: 1.5).background(done ? Theme.green : .clear, in: Circle())
+                    }
+                }
+                .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(done ? "Mark not done" : "Complete \(item.title)")
+        }
+    }
+}
+
+/// select · snooze · delete, shown on hover.
+private struct HoverActions: View {
+    let item: Item
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 2) {
+            icon("square", "Select") { model.toggleSelect(item) }
+            if item.completedAt == nil { icon("alarm", "Snooze") { model.snooze(item) } }
+            icon("trash", "Delete") { model.delete([item.id!]) }
+        }
+    }
+
+    private func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: 12.5)).foregroundStyle(Theme.text.opacity(0.75))
+                .frame(width: 26, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(HoverIconStyle())
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}
+
+private struct HoverIconStyle: ButtonStyle {
+    @State private var hover = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.white.opacity(hover || configuration.isPressed ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .onHover { hover = $0 }
+    }
+}
+
+/// Rows with snoozeCount > 2 get the red inset outline. No label.
+private struct Ignored: ViewModifier {
+    let on: Bool
+    let radius: CGFloat
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .background(Theme.red.opacity(0.06), in: RoundedRectangle(cornerRadius: radius))
+                .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.red.opacity(0.85), lineWidth: 1.5))
+        } else {
+            content
+        }
+    }
+}
+
+/// ⌘-click enters multi-select; a plain click while selecting toggles the row.
+private struct RowClicks: ViewModifier {
+    let item: Item
+    @Bindable var model: AppModel
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if model.selecting || NSEvent.modifierFlags.contains(.command) { model.toggleSelect(item) }
+            }
+    }
+}
+
+private struct FocusCard: View {
+    let item: Item
+    @Bindable var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let done = item.completedAt != nil
+        HStack(spacing: 12) {
+            CheckButton(item: item, model: model)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1).truncationMode(.tail)
+                    .strikethrough(done)
+                    .foregroundStyle(done ? Theme.text.opacity(0.5) : Theme.text)
+                if let due = item.dueAt { Text(Fmt.due(due, now: model.now)).font(.system(size: 12)).foregroundStyle(Theme.meta) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if hover && !model.selecting && !done { HoverActions(item: item, model: model) }
+            Text(Fmt.estimate(item.estimateMin)).font(Theme.mono(13, .bold)).foregroundStyle(Theme.amber)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Theme.amber.opacity(hover || model.selection.contains(item.id ?? -1) ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.amber.opacity(0.28)))
+        .modifier(Ignored(on: item.snoozeCount > 2 && !done, radius: 16))
+        .opacity(done ? 0.7 : 1)
+        .onHover { hover = $0 }
+        .modifier(RowClicks(item: item, model: model))
+    }
+}
+
+private struct TaskRow: View {
+    let item: Item
+    @Bindable var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let done = item.kind == .habit ? model.checkedToday.contains(item.id ?? -1) : item.completedAt != nil
+        let picked = model.selection.contains(item.id ?? -1)
+        HStack(spacing: 12) {
+            CheckButton(item: item, model: model)
+            Text(item.title)
+                .font(.system(size: 14, weight: .medium))
+                .lineLimit(1).truncationMode(.tail)
+                .strikethrough(done)
+                .foregroundStyle(done ? Theme.text.opacity(0.5) : Theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if hover && !model.selecting && !done { HoverActions(item: item, model: model) }
+            trailing
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Color.white.opacity(picked ? 0.1 : hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 12))
+        .modifier(Ignored(on: item.snoozeCount > 2 && !done, radius: 12))
+        .onHover { hover = $0 }
+        .modifier(RowClicks(item: item, model: model))
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if item.kind == .habit {
+            HStack(spacing: 2) {
+                ForEach(Array(model.streak(item.id ?? -1).enumerated()), id: \.offset) { _, on in
+                    RoundedRectangle(cornerRadius: 2).fill(on ? Theme.green : Color.white.opacity(0.14)).frame(width: 7, height: 7)
+                }
+            }
+            .accessibilityHidden(true)
+        } else {
+            Text(meta).font(Theme.mono(12)).foregroundStyle(Theme.meta)
+        }
+    }
+
+    private var meta: String {
+        var parts: [String] = []
+        if item.kind == .reminder, let due = item.dueAt { parts.append(Fmt.time(due)) }
+        if item.estimateMin > 0 { parts.append(Fmt.estimate(item.estimateMin)) }
+        if item.kind == .task, let due = item.dueAt, !Calendar.current.isDateInToday(due) { parts.append(Fmt.weekday(due)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+private struct ComingUpLine: View {
+    let item: Item
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(Fmt.weekday(item.dueAt!)).font(Theme.mono(12)).foregroundStyle(Theme.meta).frame(width: 34, alignment: .leading)
+            Text(item.title).font(.system(size: 13)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            Text(Fmt.estimate(item.estimateMin)).font(Theme.mono(12))
+                .foregroundStyle(item.estimateMin >= 60 ? Theme.amber : Theme.green)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+    }
+}
+
+/// "Talk or type" · multi-select bar · undo toast.
+private struct BottomPill: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Group {
+            if model.selecting {
+                HStack(spacing: 4) {
+                    Text("\(model.selection.count) selected").font(.system(size: 13, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Done") { model.completeSelected() }.buttonStyle(pillButton)
+                    Button("Snooze") { model.snoozeSelected() }.buttonStyle(pillButton)
+                    Button { model.delete(Array(model.selection)) } label: { Image(systemName: "trash").frame(width: 30, height: 30) }
+                        .buttonStyle(.plain).accessibilityLabel("Delete selected")
+                }
+                .padding(.leading, 14).padding(6)
+                .background(Theme.text.opacity(0.12), in: Capsule())
+                .glassEffect(.regular, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.hairline))
+            } else if let toast = model.toast {
+                HStack(spacing: 10) {
+                    Text(toast.text).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Undo") { model.undoDelete() }.buttonStyle(pillButton)
+                }
+                .padding(.leading, 14).padding(6)
+                .card(999)
+            } else {
+                Button { model.onCapture() } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(Theme.pink).frame(width: 9, height: 9)
+                        Text("Talk or type").font(.system(size: 13)).foregroundStyle(Theme.dim)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .card(999)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.selecting)
+        .animation(.easeOut(duration: 0.18), value: model.toast)
+    }
+
+    private var pillButton: CosmoButtonStyle { CosmoButtonStyle(height: 30, fontSize: 12, radius: 15) }
+}

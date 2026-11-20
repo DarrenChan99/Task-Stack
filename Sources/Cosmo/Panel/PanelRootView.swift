@@ -1,13 +1,16 @@
+import CosmoCore
 import SwiftUI
 
 enum Tab: String, CaseIterable { case today = "Today", week = "Week", month = "Month", stats = "Stats" }
 
 struct PanelRootView: View {
+    @Bindable var model: AppModel
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             tabs
-            Spacer()
+            TodayView(model: model)
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -15,15 +18,30 @@ struct PanelRootView: View {
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .cosmoGlass()
         .foregroundStyle(Theme.text)
+        .onExitCommand { model.endSelection() }
+        .sheet(isPresented: $model.showSettings) { SettingsView(model: model) }
     }
 
     private var header: some View {
         HStack(spacing: 12) {
+            MascotView(state: model.mascotState, scale: 3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                Text(model.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                     .font(.system(size: 17, weight: .semibold))
+                let left = model.groups.workLeftMin(checkedHabits: model.checkedToday)
+                if left > 0 {
+                    (Text(Fmt.duration(left)).font(Theme.mono(12, .semibold)).foregroundColor(Theme.red)
+                        + Text(" of work left today").font(.system(size: 12)).foregroundColor(Theme.meta))
+                } else {
+                    Text("Nothing left today").font(.system(size: 12)).foregroundStyle(Theme.meta)
+                }
             }
             Spacer()
+            Button { model.showSettings = true } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 15)).frame(width: 32, height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
         }
     }
 

@@ -1,10 +1,6 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// ponytail: CLT ships Testing.framework outside the default search path; drop these flags under full Xcode 26.
-let clt = "/Library/Developer/CommandLineTools/Library/Developer"
-let testFlags: [LinkerSetting] = [.unsafeFlags(["-F\(clt)/Frameworks", "-Xlinker", "-rpath", "-Xlinker", "\(clt)/Frameworks", "-Xlinker", "-rpath", "-Xlinker", "\(clt)/usr/lib"])]
-
 let package = Package(
     name: "Cosmo",
     platforms: [.macOS(.v26)],
@@ -16,7 +12,6 @@ let package = Package(
         .target(name: "CosmoCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .executableTarget(name: "Cosmo", dependencies: ["CosmoCore", "KeyboardShortcuts"], exclude: ["Resources"],
                           swiftSettings: [.defaultIsolation(MainActor.self)]),
-        .testTarget(name: "CosmoCoreTests", dependencies: ["CosmoCore"],
-                    swiftSettings: [.unsafeFlags(["-F\(clt)/Frameworks"])], linkerSettings: testFlags),
+        .testTarget(name: "CosmoCoreTests", dependencies: ["CosmoCore"]),
     ]
 )

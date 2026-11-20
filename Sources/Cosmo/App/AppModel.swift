@@ -1,0 +1,149 @@
+import CosmoCore
+import Foundation
+import GRDB
+import Observation
+
+/// UI state for the panel: live items from the store, selection, undo toast.
+@Observable
+final class AppModel {
+    let store: Store
+    private(set) var items: [Item] = []
+    private(set) var checks: [String: Set<Int64>] = [:]   // day → checked habit ids
+    var now = Date()
+    var selection: Set<Int64> = []
+    var selecting = false
+    var toast: Toast?
+    var showSettings = false
+
+    struct Toast: Equatable {
+        var text: String
+        var ids: [Int64]
+        var id = UUID()
+    }
+
+    @ObservationIgnored private var observer: AnyDatabaseCancellable?
+    @ObservationIgnored private var clock: Timer?
+    @ObservationIgnored var onCapture: () -> Void = {}
+    @ObservationIgnored var onSnooze: (Item) -> Void = { _ in }
+
+    init(store: Store) {
+        self.store = store
+        observer = ValueObservation.tracking { db in
+            (try Item.filter(Column("deletedAt") == nil).order(Column("id")).fetchAll(db),
+             try Row.fetchAll(db, sql: "SELECT itemId, day FROM habitCheck").map { ($0["itemId"] as Int64, $0["day"] as String) })
+        }
+        .start(in: store.db, scheduling: .immediate) { error in
+            NSLog("Cosmo observation error: \(error)")
+        } onChange: { [weak self] items, rows in
+            guard let self else { return }
+            self.items = items
+            self.checks = Dictionary(grouping: rows, by: \.1).mapValues { Set($0.map(\.0)) }
+        }
+        clock = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.now = .now }
+        }
+    }
+
+    var todayKey: String { Store.dayKey(now) }
+    var checkedToday: Set<Int64> { checks[todayKey] ?? [] }
+    var groups: TodayGroups { TodayGrouping.group(items, now: now) }
+
+    var mascotState: MascotState {
+        let level = items.filter { $0.completedAt == nil }.map(\.nagLevel).max() ?? 0
+        if level >= 3 { return .alert }
+        return groups.workLeftMin(checkedHabits: checkedToday) == 0 ? .sleep : .idle
+    }
+
+    /// Last 7 days ending today, oldest first.
+    func streak(_ id: Int64) -> [Bool] {
+        (0..<7).reversed().map { back in
+            let day = Calendar.current.date(byAdding: .day, value: -back, to: now)!
+            return checks[Store.dayKey(day)]?.contains(id) ?? false
+        }
+    }
+
+    // MARK: actions
+
+    func toggleDone(_ item: Item) {
+        guard let id = item.id else { return }
+        if item.kind == .habit {
+            try? store.toggleHabit(id, day: todayKey)
+        } else if item.completedAt == nil {
+            try? store.complete(id, at: .now)
+        } else {
+            try? store.uncomplete(id)
+        }
+    }
+
+    func delete(_ ids: [Int64]) {
+        guard !ids.isEmpty else { return }
+        try? store.softDelete(ids, at: .now)
+        let title = ids.count == 1 ? (items.first { $0.id == ids[0] }?.title ?? "item") : "\(ids.count) items"
+        let toast = Toast(text: ids.count == 1 ? "Deleted “\(title)”" : "Deleted \(title)", ids: ids)
+        self.toast = toast
+        endSelection()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if self?.toast == toast { self?.toast = nil }
+        }
+    }
+
+    func undoDelete() {
+        guard let toast else { return }
+        try? store.restore(toast.ids)
+        self.toast = nil
+    }
+
+    func snooze(_ item: Item) { onSnooze(item) }
+
+    // MARK: selection
+
+    func toggleSelect(_ item: Item) {
+        guard let id = item.id else { return }
+        selecting = true
+        if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+        if selection.isEmpty { selecting = false }
+    }
+
+    func endSelection() {
+        selection = []
+        selecting = false
+    }
+
+    var selectedItems: [Item] { items.filter { selection.contains($0.id ?? -1) } }
+
+    func completeSelected() {
+        for item in selectedItems where item.completedAt == nil {
+            if item.kind == .habit, checkedToday.contains(item.id!) { continue }
+            toggleDone(item)
+        }
+        endSelection()
+    }
+
+    func snoozeSelected() {
+        selectedItems.forEach(snooze)
+        endSelection()
+    }
+
+    // MARK: debug
+
+    func seedSamples() {
+        let cal = Calendar.current
+        func today(_ h: Int, _ m: Int = 0) -> Date { cal.date(bySettingHour: h, minute: m, second: 0, of: .now)! }
+        func inDays(_ d: Int) -> Date { cal.date(byAdding: .day, value: d, to: today(10))! }
+        var samples = [
+            Item(kind: .task, title: "Intake CAD v3", isFocus: true, estimateMin: 90),
+            Item(kind: .task, title: "Inzo investor update: Nov metrics, hiring plan and the demo-day ask, plus a long tail to test truncation",
+                 isFocus: true, estimateMin: 45, dueAt: today(21)),
+            Item(kind: .task, title: "Order BG80 string reel", estimateMin: 10),
+            Item(kind: .task, title: "Reply to FTC sponsor email", estimateMin: 15),
+            Item(kind: .task, title: "Restring 3 rackets", estimateMin: 40, dueAt: inDays(1)),
+            Item(kind: .habit, title: "Review Darren's SAT mock", estimateMin: 20, habitRule: "1234567@19:00"),
+            Item(kind: .habit, title: "Footwork drills", estimateMin: 15, habitRule: "1234567"),
+            Item(kind: .task, title: "Ship Inzo onboarding fix", estimateMin: 120, dueAt: inDays(3)),
+            Item(kind: .task, title: "Weekly review", estimateMin: 20, dueAt: inDays(2)),
+        ]
+        samples[4].snoozeCount = 3
+        samples[4].dueAt = today(23, 59)
+        for var s in samples { try? store.insert(&s) }
+    }
+}
