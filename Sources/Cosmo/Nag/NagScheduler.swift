@@ -78,7 +78,8 @@ final class NagScheduler {
     }
 
     private func updateIcon(_ items: [Item], now: Date) {
-        let level = NagEngine.iconLevel(items)
+        let forced = UserDefaults.standard.object(forKey: "icon") != nil ? UserDefaults.standard.integer(forKey: "icon") : nil
+        let level = forced ?? NagEngine.iconLevel(items)
         if level < 3 { panel.unpin() }
         switch level {
         case 0: status.set(.outline)
@@ -86,7 +87,7 @@ final class NagScheduler {
         case 2: status.set(.solid)
         case 3: status.set(.alert)
         default:
-            let due = items.filter { $0.nagLevel >= 4 && $0.completedAt == nil }.compactMap(\.dueAt).min() ?? now
+            let due = items.filter { $0.nagLevel >= 4 && $0.completedAt == nil }.compactMap(\.dueAt).min() ?? now.addingTimeInterval(-50 * 60)
             status.set(.counter(minutes: max(0, Int(now.timeIntervalSince(due) / 60))))
         }
     }

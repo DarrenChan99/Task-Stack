@@ -10,7 +10,11 @@ struct PanelRootView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             tabs
-            TodayView(model: model)
+            if model.showSettings {
+                SettingsView(model: model)
+            } else {
+                TodayView(model: model)
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -19,7 +23,6 @@ struct PanelRootView: View {
         .cosmoGlass()
         .foregroundStyle(Theme.text)
         .onExitCommand { model.endSelection() }
-        .sheet(isPresented: $model.showSettings) { SettingsView(model: model) }
     }
 
     private var header: some View {

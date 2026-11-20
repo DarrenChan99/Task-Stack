@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         model = AppModel(store: store)
         if UserDefaults.standard.bool(forKey: "seed") { model.seedSamples() }
+        model.showSettings = UserDefaults.standard.bool(forKey: "settings")
         panel = PanelController(content: PanelRootView(model: model))
         status = StatusItemController { [weak self] in self?.panel.toggle() }
         panel.anchor = { [weak self] in self?.status.buttonFrame }
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onSnooze = { [weak self] item in item.id.map { self?.nags.snooze($0) } }
         model.onItemsChanged = { [weak self] in self?.nags?.tick() }
         nags.tick()
+        Debug.iconSheetIfRequested()
 
         let args = UserDefaults.standard
         if let text = args.string(forKey: "captureText") {

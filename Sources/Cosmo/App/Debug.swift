@@ -3,10 +3,13 @@ import AppKit
 /// Debug launch arguments (`open build/Cosmo.app --args -fast YES`):
 /// -fast YES        nag timings in seconds instead of minutes
 /// -db PATH         use a scratch database instead of ~/Library/Application Support/Cosmo/cosmo.sqlite
+/// -settings YES    open the panel on Settings
+/// -icon N          force menu bar icon state 0…4 (checks every state renders)
 /// -seed YES        insert sample items
 /// -openPanel YES   open the panel at launch
 /// -captureText S  open the capture pill in typing mode with S
 /// -snapshotTakeover PATH  same, for the first takeover/decision card
+/// -iconSheet PATH  render every menu bar icon state (×4, dark and light) to a PNG and quit
 /// -snapshot PATH   render the open panel to a PNG and quit (for checking layout without screen access)
 enum Debug {
     static var fast: Bool { UserDefaults.standard.bool(forKey: "fast") }
@@ -20,5 +23,42 @@ enum Debug {
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
             NSApp.terminate(nil)
         }
+    }
+
+    static func iconSheetIfRequested() {
+        guard let path = UserDefaults.standard.string(forKey: "iconSheet") else { return }
+        let states: [IconState] = [.outline, .dot, .solid, .alert, .counter(minutes: 50)]
+        let scale: CGFloat = 4
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(60 * CGFloat(states.count) * scale), pixelsHigh: Int(2 * 26 * scale),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        for (row, appearance) in [NSAppearance.Name.darkAqua, .aqua].enumerated() {
+            NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
+                (appearance == .darkAqua ? NSColor(white: 0.15, alpha: 1) : NSColor(white: 0.92, alpha: 1)).setFill()
+                NSRect(x: 0, y: CGFloat(row) * 26 * scale, width: 60 * CGFloat(states.count) * scale, height: 26 * scale).fill()
+                for (i, state) in states.enumerated() {
+                    let img = StatusItemController.image(for: state)
+                    let size = NSSize(width: img.size.width * scale, height: img.size.height * scale)
+                    let origin = NSPoint(x: CGFloat(i) * 60 * scale + 8 * scale, y: CGFloat(row) * 26 * scale + 4 * scale)
+                    if img.isTemplate {
+                        // the menu bar tints template images with the label colour
+                        let tinted = NSImage(size: img.size, flipped: false) { r in
+                            img.draw(in: r)
+                            NSColor.labelColor.set()
+                            r.fill(using: .sourceAtop)
+                            return true
+                        }
+                        tinted.draw(in: NSRect(origin: origin, size: size))
+                    } else {
+                        img.draw(in: NSRect(origin: origin, size: size))
+                    }
+                }
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        NSApp.terminate(nil)
     }
 }
