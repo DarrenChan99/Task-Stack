@@ -1,8 +1,7 @@
 import CosmoCore
 import SwiftUI
 
-/// Month comes back with the Month view.
-enum Tab: String, CaseIterable { case today = "Today", week = "Week", stats = "Stats" }
+enum Tab: String, CaseIterable { case today = "Today", week = "Week", month = "Month", stats = "Stats" }
 
 struct PanelRootView: View {
     @Bindable var model: AppModel
@@ -19,6 +18,7 @@ struct PanelRootView: View {
                 switch tab {
                 case .today: TodayView(model: model)
                 case .week: WeekView(model: model)
+                case .month: MonthView(model: model)
                 case .stats: StatsView(model: model)
                 }
             }

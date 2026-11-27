@@ -52,7 +52,9 @@ final class CaptureController {
     private var keyMonitor: Any?
     private var logId: Int64?
     private var timers: [DispatchWorkItem] = []
+    /// Debug override; the Settings switch is UserDefaults "listenOnOpen".
     var listenOnOpen = true
+    private var listens: Bool { listenOnOpen && (UserDefaults.standard.object(forKey: "listenOnOpen") as? Bool ?? true) }
 
     init(store: Store, calendar: CalendarService) {
         service = CaptureService(store: store)
@@ -81,12 +83,12 @@ final class CaptureController {
         model.transcript = ""
         model.saved = []
         model.levels = .init(repeating: 0, count: 9)
-        model.phase = listenOnOpen ? .listening : .typing
+        model.phase = listens ? .listening : .typing
         let visible = FloatingPanel.activeScreen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + 12))
         panel.makeKeyAndOrderFront(nil)
         installKeys()
-        if listenOnOpen { startListening() }
+        if listens { startListening() }
     }
 
     func close() {

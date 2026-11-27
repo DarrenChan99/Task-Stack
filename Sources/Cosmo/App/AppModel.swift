@@ -18,6 +18,7 @@ final class AppModel {
     var drifting = false
     @ObservationIgnored var onToggleLockIn: () -> Void = {}
     @ObservationIgnored var agents: AgentRunner?
+    @ObservationIgnored var onLockInSettingsChanged: () -> Void = {}
     /// Calendar events from today through the Coming-up horizon (empty without calendar access).
     var events: [CalendarEvent] = []
 

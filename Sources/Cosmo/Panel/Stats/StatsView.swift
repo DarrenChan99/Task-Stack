@@ -1,45 +1,65 @@
-import Charts
 import CosmoCore
 import SwiftUI
 
-/// Completion stats: this week's tiles, 14-day done chart, habit streaks, snoozes.
+/// Focused / Drifted / Done for a day, week or month; when you focused this week; where the time went; habit streaks.
 struct StatsView: View {
+    enum Range: String, CaseIterable { case day = "Day", week = "Week", month = "Month" }
+
     @Bindable var model: AppModel
+    @AppStorage("statsRange") private var range = Range.week
 
     var body: some View {
-        let week = StatsQueries.week(model.items, checks: model.checks, now: model.now)
-        let days = StatsQueries.completedPerDay(model.items, checks: model.checks, now: model.now)
+        let cal = Calendar.current
+        let interval = range == .day
+            ? DateInterval(start: cal.startOfDay(for: model.now), duration: 86_400)
+            : cal.dateInterval(of: range == .week ? .weekOfYear : .month, for: model.now)!
+        let segs = (try? model.store.segments(from: interval.start, to: interval.end)) ?? []
+        let act = StatsQueries.activity(segs)
+        let week = cal.dateInterval(of: .weekOfYear, for: model.now)!
+        let weekSegs = range == .week ? segs : ((try? model.store.segments(from: week.start, to: week.end)) ?? [])
         let streaks = StatsQueries.streaks(model.items, checks: model.checks, now: model.now)
-        let snoozes = StatsQueries.snoozes(model.items)
         VStack(alignment: .leading, spacing: 12) {
-            Text("This week").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.meta)
+            Picker("Range", selection: $range) { ForEach(Range.allCases, id: \.self) { Text($0.rawValue) } }
+                .pickerStyle(.segmented).labelsHidden()
             HStack(spacing: 8) {
-                tile("Done", "\(week.doneCount)/\(max(week.plannedCount, week.doneCount))", Theme.green)
-                tile("Hours", "\(Fmt.duration(week.doneMin)) / \(Fmt.duration(week.plannedMin))", Theme.text)
-                tile("Snoozes", "\(snoozes.total)", snoozes.total > 0 ? Theme.amber : Theme.text)
+                tile("Focused", Fmt.duration(act.focusedMin), Theme.green)
+                tile("Drifted", Fmt.duration(act.driftedMin), act.driftedMin > 0 ? Theme.red : Theme.text)
+                tile("Done", "\(done(in: interval))", Theme.text)
+            }
+            if let line = (try? model.store.setting("statsSummary")) ?? nil, !line.isEmpty {
+                HStack(spacing: 10) {
+                    MascotView(state: .talk, scale: 2)
+                    Text(line).font(.system(size: 13)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading).card()
             }
             VStack(alignment: .leading, spacing: 8) {
-                section("Done per day")
-                Chart(days) { d in
-                    BarMark(x: .value("Day", d.day, unit: .day), y: .value("Done", d.count))
-                        .foregroundStyle(Calendar.current.isDate(d.day, inSameDayAs: model.now) ? Theme.accent : Theme.accent.opacity(0.45))
-                        .cornerRadius(3)
-                }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .day, count: 2)) { _ in
-                        AxisValueLabel(format: .dateTime.weekday(.narrow)).foregroundStyle(Theme.meta)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(position: .leading) { _ in
-                        AxisGridLine().foregroundStyle(Color.white.opacity(0.06))
-                        AxisValueLabel().foregroundStyle(Theme.meta)
-                    }
-                }
-                .frame(height: 110)
-                .accessibilityLabel("Items done per day, last 14 days")
+                section("When you focused")
+                FocusBars(days: (0..<7).map { cal.date(byAdding: .day, value: $0, to: week.start)! }, segments: weekSegs, now: model.now)
+                    .frame(height: 150)
             }
             .padding(12).card()
+            VStack(alignment: .leading, spacing: 8) {
+                section("Longest focus streak")
+                bar(Double(act.longestFocusMin) / Double(max(act.focusedMin, act.longestFocusMin, 1)), Theme.green, Fmt.duration(act.longestFocusMin))
+            }
+            .padding(12).card()
+            if !act.byCategory.isEmpty {
+                let top = Double(act.byCategory.first!.minutes)
+                VStack(alignment: .leading, spacing: 6) {
+                    section("Where the time went")
+                    ForEach(act.byCategory.prefix(6), id: \.category) { c in
+                        HStack(spacing: 8) {
+                            Text(c.category).font(.system(size: 12)).frame(width: 64, alignment: .leading).lineLimit(1)
+                            bar(Double(c.minutes) / max(top, 1), Self.color(c.category), Fmt.duration(c.minutes))
+                        }
+                    }
+                }
+                .padding(12).card()
+            } else {
+                Text("Activity shows up here once Cosmo has seen you work for a bit.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.meta).padding(12).frame(maxWidth: .infinity, alignment: .leading).card()
+            }
             if !streaks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     section("Habit streaks")
@@ -53,14 +73,41 @@ struct StatsView: View {
                 }
                 .padding(12).card()
             }
-            if let most = snoozes.most {
-                HStack(spacing: 8) {
-                    section("Most snoozed")
-                    Text(most.title).font(.system(size: 13)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("×\(most.snoozeCount)").font(Theme.mono(12, .semibold)).foregroundStyle(Theme.amber)
+        }
+    }
+
+    static func color(_ category: String) -> Color {
+        switch category {
+        case "Code": Theme.green
+        case "YouTube", "Video", "Social", "Games": Theme.red
+        case "School": Color(hex: 0x8AB4FF)
+        case "CAD": Theme.amber
+        case "Chat": Color(hex: 0xC49BFF)
+        default: Theme.meta
+        }
+    }
+
+    /// Items completed plus habits checked in the range.
+    private func done(in interval: DateInterval) -> Int {
+        let items = model.items.filter { $0.deletedAt == nil && $0.completedAt.map(interval.contains) == true }.count
+        var checks = 0, day = interval.start
+        while day < interval.end && day <= model.now {
+            checks += model.checks[Store.dayKey(day)]?.count ?? 0
+            day = Calendar.current.date(byAdding: .day, value: 1, to: day)!
+        }
+        return items + checks
+    }
+
+    private func bar(_ fraction: Double, _ color: Color, _ label: String) -> some View {
+        HStack(spacing: 8) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().fill(color).frame(width: max(4, g.size.width * min(1, fraction)))
                 }
-                .padding(12).card()
             }
+            .frame(height: 6)
+            Text(label).font(Theme.mono(11)).foregroundStyle(Theme.meta).frame(width: 48, alignment: .trailing)
         }
     }
 
@@ -71,10 +118,60 @@ struct StatsView: View {
     private func tile(_ label: String, _ value: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.system(size: 12)).foregroundStyle(Theme.meta)
-            Text(value).font(Theme.mono(14, .semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).font(Theme.mono(15, .semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12).card()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// One 22pt rounded bar per day, 8a at the top to midnight at the bottom; dashed lines at 12p, 4p, 8p.
+private struct FocusBars: View {
+    let days: [Date]
+    let segments: [ActivitySegment]
+    let now: Date
+
+    var body: some View {
+        let cal = Calendar.current
+        GeometryReader { g in
+            let h = g.size.height - 16
+            let span = FocusGradient.dayEnd - FocusGradient.dayStart
+            ZStack(alignment: .topLeading) {
+                ForEach([12.0, 16, 20], id: \.self) { hr in
+                    Path { p in
+                        let y = (hr - FocusGradient.dayStart) / span * h
+                        p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: g.size.width, y: y))
+                    }
+                    .stroke(Color.white.opacity(0.08), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                }
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(days, id: \.self) { day in
+                        VStack(spacing: 4) {
+                            ZStack(alignment: .top) {
+                                Color.clear
+                                if let bar = FocusGradient.bar(segments.filter { cal.isDate($0.start, inSameDayAs: day) }, day: day, calendar: cal) {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(fill(bar))
+                                        .frame(width: 22, height: max(4, (bar.end - bar.start) / span * h))
+                                        .offset(y: (bar.start - FocusGradient.dayStart) / span * h)
+                                }
+                            }
+                            .frame(height: h)
+                            Text(day.formatted(.dateTime.weekday(.narrow))).font(Theme.mono(10))
+                                .foregroundStyle(cal.isDate(day, inSameDayAs: now) ? Theme.text : Theme.meta)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .accessibilityLabel("When you focused this week")
+    }
+
+    private func fill(_ bar: FocusGradient.Bar) -> AnyShapeStyle {
+        guard !bar.stops.isEmpty else { return AnyShapeStyle(Color.white.opacity(0.15)) }
+        return AnyShapeStyle(LinearGradient(stops: bar.stops.map { .init(color: $0.verdict == .on ? Theme.green : Theme.red, location: $0.at) },
+                                            startPoint: .top, endPoint: .bottom))
     }
 }

@@ -37,15 +37,33 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1"))
     func goldenCaptures() async throws {
         try #require(CaptureLLM.isAvailable, "Apple Intelligence model not available: \(CaptureLLM.status)")
+        let passed = try await score { text in
+            let session = CaptureLLM.warm()
+            try await Task.sleep(for: .seconds(2))        // the user talking while the pill is open
+            return { try await CaptureLLM.generate(text, session: session) }
+        }
+        #expect(passed >= 18)
+    }
+
+    /// Local Qwen path. Needs the weights (Settings → Agents → Download) and mlx.metallib next to the test binary:
+    /// cp build/mlx.metallib .build/debug/CosmoPackageTests.xctest/Contents/MacOS/
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
+    func goldenCapturesQwen() async throws {
+        try await LocalModel.shared.download()     // load once; each case is then a warm call
+        let passed = try await score { text in { try await CaptureLLM.qwenGenerate(text) } }
+        #expect(passed >= 18)
+    }
+
+    /// Runs every case; `prepare` does per-case warm-up (untimed) and returns the timed call.
+    private func score(_ prepare: (String) async throws -> () async throws -> [CaptureLLM.Item]) async throws -> Int {
         var passed = 0
         func peakRSSMB() -> Int { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Int(u.ru_maxrss) / 1_048_576 }
         let rssBefore = peakRSSMB()
         for c in Self.cases {
-            let session = CaptureLLM.warm()
-            try await Task.sleep(for: .seconds(2))        // the user talking while the pill is open
+            let call = try await prepare(c.text)
             let t0 = ContinuousClock.now
-            let items = try await CaptureLLM.generate(c.text, session: session)
-            let ms = (ContinuousClock.now - t0).components.attoseconds / 1_000_000_000_000_000 + (ContinuousClock.now - t0).components.seconds * 1000
+            let items = try await call()
+            let ms = Int((ContinuousClock.now - t0) / .milliseconds(1))
             let ps = CaptureLLM.map(items, raw: c.text, now: .now)
             let hours = ps.map { $0.dueAt.map { Calendar.current.component(.hour, from: $0) } }
             let ok = ps.map(\.kind) == c.kinds && (c.hours.isEmpty || hours == c.hours)
@@ -53,6 +71,6 @@ import Testing
             print("\(ok ? "PASS" : "FAIL") \(ms)ms \(c.text)\n     → \(ps.map { "\($0.kind.rawValue):\($0.title)@\(hours[ps.firstIndex(of: $0)!].map(String.init) ?? "-")" })")
         }
         print("GOLDEN \(passed)/\(Self.cases.count)  peak RSS \(rssBefore)MB → \(peakRSSMB())MB")
-        #expect(passed >= 18)
+        return passed
     }
 }

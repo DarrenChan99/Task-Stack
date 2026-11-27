@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockIn.onDrift = { [weak self] in self?.nags.drift($0) }
         lockIn.onChange = { [weak self] in self?.syncLockIn() }
         model.onToggleLockIn = { [weak self] in self?.lockIn.toggle() }
+        model.onLockInSettingsChanged = { [weak self] in self?.lockIn.refresh() }
         syncLockIn()
         lockIn.start()
         agents = AgentRunner(store: store, classifier: lockIn.classifier)

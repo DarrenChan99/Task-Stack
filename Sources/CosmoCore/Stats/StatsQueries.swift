@@ -58,4 +58,37 @@ public enum StatsQueries {
         let most = live.max { $0.snoozeCount < $1.snoozeCount }
         return (live.map(\.snoozeCount).reduce(0, +), (most?.snoozeCount ?? 0) > 0 ? most : nil)
     }
+
+    // MARK: activity (Lock in / tracking)
+
+    public struct Activity: Equatable, Sendable {
+        public var focusedMin = 0, driftedMin = 0, longestFocusMin = 0
+        public var byCategory: [(category: String, minutes: Int)] = []
+        public static func == (l: Self, r: Self) -> Bool {
+            (l.focusedMin, l.driftedMin, l.longestFocusMin) == (r.focusedMin, r.driftedMin, r.longestFocusMin)
+                && l.byCategory.map(\.category) == r.byCategory.map(\.category) && l.byCategory.map(\.minutes) == r.byCategory.map(\.minutes)
+        }
+    }
+
+    /// Focused = on-task time, Drifted = off-task time, longest focus run (blips ≤ 20s and gaps ≤ 60s don't break it),
+    /// and time per category, most first.
+    public static func activity(_ segments: [ActivitySegment], blip: TimeInterval = 20, gap: TimeInterval = 60) -> Activity {
+        let segs = segments.sorted { $0.start < $1.start }
+        func total(_ v: Verdict) -> Double { segs.filter { $0.verdict == v }.map(\.seconds).reduce(0, +) }
+        var best = 0.0, runStart: Date?, runEnd: Date?
+        for s in segs {
+            if let e = runEnd, s.start.timeIntervalSince(e) > gap { runStart = nil; runEnd = nil }
+            if s.verdict == .on {
+                if runStart == nil { runStart = s.start }
+                runEnd = s.end
+                best = max(best, s.end.timeIntervalSince(runStart!))
+            } else if s.seconds > blip {
+                runStart = nil; runEnd = nil
+            }
+        }
+        let cats = Dictionary(grouping: segs, by: \.category).mapValues { $0.map(\.seconds).reduce(0, +) }
+            .sorted { $0.value > $1.value }.map { (category: $0.key, minutes: Int(($0.value / 60).rounded())) }
+        return Activity(focusedMin: Int((total(.on) / 60).rounded()), driftedMin: Int((total(.off) / 60).rounded()),
+                        longestFocusMin: Int((best / 60).rounded()), byCategory: cats)
+    }
 }
