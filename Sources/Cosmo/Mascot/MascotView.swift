@@ -4,6 +4,7 @@ import SwiftUI
 struct MascotView: View {
     let state: MascotState
     let scale: Int
+    @AppStorage("mascot") private var animal = "tiger"   // re-render on a Settings pick
 
     var body: some View {
         let size = CGSize(width: MascotState.spriteSize.width * CGFloat(scale), height: MascotState.spriteSize.height * CGFloat(scale))
@@ -21,6 +22,6 @@ struct MascotView: View {
                     .phaseAnimator([0.0, 1.0]) { v, p in v.opacity(0.55 + 0.45 * p) } animation: { _ in .easeInOut(duration: 0.9) }
             }
         }
-        .accessibilityLabel("Tiger, \(state.rawValue)")
+        .accessibilityLabel("\(animal.capitalized), \(state.rawValue)")
     }
 }

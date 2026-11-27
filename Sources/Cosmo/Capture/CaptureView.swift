@@ -7,6 +7,7 @@ struct CaptureView: View {
     let onUndo: () -> Void
     let onType: () -> Void
     @FocusState private var focused: Bool
+    @AppStorage("accent") private var accent = "crimson"   // re-render when the theme changes
 
     var body: some View {
         // Bottom-aligned: the pill stays put above the Dock and one tag row per parsed item stacks above it.
@@ -46,15 +47,16 @@ struct CaptureView: View {
     private var input: some View {
         HStack(spacing: 10) {
             if model.phase == .listening {
-                Circle().fill(Theme.pink).frame(width: 8, height: 8)
-                    .shadow(color: Theme.pink.opacity(0.7), radius: 4)
-                    .background(Circle().fill(Theme.pink.opacity(0.2)).frame(width: 14, height: 14))
+                // Star, not a dot, so it doesn't look like the system/other dictation indicator.
+                Image(systemName: "star.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent)
+                    .shadow(color: Theme.accent.opacity(0.7), radius: 4)
+                    .background(Circle().fill(Theme.accent.opacity(0.2)).frame(width: 16, height: 16))
             }
             ZStack {
                 TextField("", text: $model.text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .tint(Theme.pink)
+                    .tint(Theme.accent)
                     .focused($focused)
                     .onSubmit(onSubmit)
                     .onChange(of: model.text) { _, new in
@@ -64,7 +66,7 @@ struct CaptureView: View {
                 if model.phase == .listening && model.text.isEmpty {
                     HStack(spacing: 3.5) {
                         ForEach(model.levels.indices, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 2).fill(Theme.pink)
+                            RoundedRectangle(cornerRadius: 2).fill(Theme.accent)
                                 .frame(width: 4, height: 4 + CGFloat(model.levels[i]) * 10)
                         }
                     }

@@ -1,3 +1,4 @@
+import Synchronization
 import AppKit
 import CosmoCore
 import KeyboardShortcuts
@@ -41,8 +42,8 @@ final class CaptureController {
     private let service: CaptureService
     private let calendar: CalendarService
     private let store: Store
-    /// Model generator warmed when the pill opens; nil when Apple Intelligence isn't available.
-    private var generate: (@Sendable (String) async throws -> [CaptureLLM.Item])?
+    /// Apple model generator warmed when the pill opens; nil when Apple Intelligence isn't available.
+    private var generate: CaptureLLM.Generator?
     /// Save waiting on the model; ⌘Z before it lands cancels it.
     private var pending: Task<Void, Never>?
     /// Bumped on every open/submit so a late save from an earlier pill can't touch this pill's undo state.
@@ -75,6 +76,7 @@ final class CaptureController {
         pending = nil
         seq += 1
         generate = CaptureLLM.warmed()
+        if store.agentEnabled(.capture) { Task { await LocalModel.shared.prewarm() } }
         model.text = ""
         model.transcript = ""
         model.saved = []
@@ -155,11 +157,21 @@ final class CaptureController {
         }
     }
 
-    /// One model call per capture (counted for Settings); rules when the model is off.
-    private func parse(_ text: String, generate: (@Sendable (String) async throws -> [CaptureLLM.Item])?) async -> [ParsedCapture] {
-        guard let generate else { return RuleParser.parseMany(text) }
-        store.recordLLMCall()
-        return await CaptureLLM.parse(text, generate: generate)
+    /// Qwen (if enabled and downloaded) → Apple model → rules. One counted call per capture, with its latency.
+    private func parse(_ text: String, generate: CaptureLLM.Generator?) async -> [ParsedCapture] {
+        var chain: [(CaptureLLM.Generator, Double)] = []
+        let qwen = store.agentEnabled(.capture) && LocalModel.isDownloaded
+        if qwen { chain.append(({ try await CaptureLLM.qwenGenerate($0) }, CaptureLLM.qwenTimeout)) }
+        if let generate { chain.append((generate, CaptureLLM.timeout)) }
+        guard !chain.isEmpty else { return RuleParser.parseMany(text) }
+        let t0 = ContinuousClock.now
+        let used = Mutex<Int?>(nil)
+        let parsed = await CaptureLLM.parse(text, chain: chain, onUse: { i in used.withLock { $0 = i } })
+        let ms = Int((ContinuousClock.now - t0) / .milliseconds(1))
+        let which = used.withLock { $0 }
+        store.recordLLMCall(.capture, latencyMs: ms,
+                            error: qwen && which != 0 ? (which == nil ? "Fell back to rules" : "Fell back to Apple model") : nil)
+        return parsed
     }
 
     func undo() {

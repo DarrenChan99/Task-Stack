@@ -13,12 +13,22 @@ enum Theme {
     static let redSoft = Color(hex: 0xFF8A96)
     static let amber = Color(hex: 0xFFB86B)
     static let green = Color(hex: 0x7EE2A8)
-    static let pink = Color(hex: 0xFF7A8A)
+    /// User-picked theme ("crimson" | "graphite" | "midnight"; legacy "blue" = midnight), UserDefaults "accent".
+    /// Drives the accent and the top wash. `red` stays for attention states only.
+    static func accent(_ name: String?) -> Color {
+        switch name {
+        case "graphite": Color(hex: 0xB9BDC7)
+        case "midnight", "blue": Color(hex: 0x6CA8FF)
+        default: Color(hex: 0xFF7A8A)
+        }
+    }
+    static var accent: Color { accent(UserDefaults.standard.string(forKey: "accent")) }
+    static let themes = [("Crimson", "crimson"), ("Graphite", "graphite"), ("Midnight", "midnight")]
     static let text = Color(hex: 0xF6F0F2)
     static let dim = text.opacity(0.66)
     static let meta = text.opacity(0.62)
     static let stage = Color(hex: 0x0B0608)
-    static let glassTint = Color(hex: 0x1C1418, 0.38)
+    static let glassTint = Color(hex: 0x16161A, 0.22)
     static let pillBG = Color(hex: 0x241E22, 0.82)
     static let hairline = Color.white.opacity(0.12)
 
@@ -27,24 +37,15 @@ enum Theme {
     }
 }
 
-/// Crimson accent glow over the glass: two soft radial blobs, no opaque stage, so the Liquid Glass shows through.
+/// One faint accent wash at the top of the glass, gone by 35% height. No radial hot spots: the glass does the work.
 struct AuroraBackground: View {
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            ZStack {
-                blob(Color(red: 214 / 255, green: 38 / 255, blue: 66 / 255, opacity: 0.38), r: w * 0.55)
-                    .position(x: w * 0.1, y: min(h * 0.05, 40))
-                blob(Color(red: 150 / 255, green: 18 / 255, blue: 44 / 255, opacity: 0.32), r: w * 0.6)
-                    .position(x: w * 0.85, y: h)
-            }
-        }
-        .allowsHitTesting(false)
-    }
+    @AppStorage("accent") private var accent = "crimson"
 
-    private func blob(_ c: Color, r: CGFloat) -> some View {
-        Circle().fill(RadialGradient(colors: [c, c.opacity(0)], center: .center, startRadius: 0, endRadius: r))
-            .frame(width: r * 2, height: r * 2)
+    var body: some View {
+        LinearGradient(stops: [.init(color: Theme.accent(accent).opacity(0.06), location: 0),
+                               .init(color: .clear, location: 0.35)],
+                       startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
     }
 }
 
@@ -53,8 +54,8 @@ struct CardBackground: ViewModifier {
     var radius: CGFloat = 16
     func body(content: Content) -> some View {
         content
-            .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.white.opacity(0.08)))
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.white.opacity(0.07)))
     }
 }
 
@@ -90,10 +91,13 @@ struct CosmoButtonStyle: ButtonStyle {
 extension View {
     func card(_ radius: CGFloat = 16) -> some View { modifier(CardBackground(radius: radius)) }
 
-    /// `.glass`: translucent crimson tint over Liquid Glass, hairline border.
+    /// `.glass`: light neutral tint over Liquid Glass, hairline border, 1px inner top highlight.
     func cosmoGlass(_ radius: CGFloat = 26) -> some View {
         self.background(Theme.glassTint, in: RoundedRectangle(cornerRadius: radius))
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.hairline))
+            .overlay(RoundedRectangle(cornerRadius: radius).inset(by: 1)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.10), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
+                .allowsHitTesting(false))
     }
 }

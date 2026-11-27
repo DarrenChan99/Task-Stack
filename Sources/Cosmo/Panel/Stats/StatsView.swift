@@ -22,7 +22,7 @@ struct StatsView: View {
                 section("Done per day")
                 Chart(days) { d in
                     BarMark(x: .value("Day", d.day, unit: .day), y: .value("Done", d.count))
-                        .foregroundStyle(Calendar.current.isDate(d.day, inSameDayAs: model.now) ? Theme.red : Theme.red.opacity(0.45))
+                        .foregroundStyle(Calendar.current.isDate(d.day, inSameDayAs: model.now) ? Theme.accent : Theme.accent.opacity(0.45))
                         .cornerRadius(3)
                 }
                 .chartXAxis {

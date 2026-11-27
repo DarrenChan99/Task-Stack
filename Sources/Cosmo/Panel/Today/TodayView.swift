@@ -360,7 +360,7 @@ private struct BottomPill: View {
                 // Typing here saves inline; the dot opens the dictation pill.
                 HStack(spacing: 10) {
                     Button { model.onCapture() } label: {
-                        Circle().fill(Theme.pink).frame(width: 9, height: 9).frame(width: 20, height: 20).contentShape(Circle())
+                        Circle().fill(Theme.accent).frame(width: 9, height: 9).frame(width: 20, height: 20).contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dictate")
@@ -368,7 +368,7 @@ private struct BottomPill: View {
                     TextField("", text: $draft, prompt: Text("Talk or type").foregroundStyle(Theme.dim))
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
-                        .tint(Theme.pink)
+                        .tint(Theme.accent)
                         .onSubmit {
                             let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !text.isEmpty else { return }

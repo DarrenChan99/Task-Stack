@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Bindable var model: AppModel
     @State private var strength = 3.0          // 1 Gentle … 3 Max; stored as push multiplier 4 - strength
     @State private var calendarId = ""
+    @AppStorage("accent") private var accent = "crimson"
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -19,6 +20,14 @@ struct SettingsView: View {
             }
             group("Capture") {
                 row("Hotkey") { KeyboardShortcuts.Recorder(for: .capture) }
+            }
+            group("Appearance") {
+                row("Theme") {
+                    Picker("", selection: $accent) {
+                        ForEach(Theme.themes, id: \.1) { Text($0.0).tag($0.1) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
             }
             if let cal = model.calendar, cal.hasAccess {
                 group("Calendar") {

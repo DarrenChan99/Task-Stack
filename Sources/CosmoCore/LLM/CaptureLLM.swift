@@ -4,9 +4,10 @@ import FoundationModels
 /// On-device capture parser (Apple Foundation Models). The model splits and labels; dates stay with RuleParser,
 /// because small models are bad at date math. The OS owns the weights, so Cosmo holds nothing between calls.
 public enum CaptureLLM {
-    public enum Kind: String, Sendable, CaseIterable { case task, habit, reminder, event }
+    public enum Kind: String, Sendable, CaseIterable, Codable { case task, habit, reminder, event }
+    public typealias Generator = @Sendable (String) async throws -> [Item]
 
-    public struct Item: Equatable, Sendable {
+    public struct Item: Equatable, Sendable, Codable {
         public var kind: Kind
         public var title: String
         public var whenPhrase: String
@@ -19,6 +20,17 @@ public enum CaptureLLM {
             self.whenPhrase = whenPhrase
             self.estimateMin = estimateMin
             self.isFocus = isFocus
+        }
+
+        /// Lenient for the Qwen path: only title is required; unknown kinds become tasks.
+        public init(from decoder: any Decoder) throws {
+            enum K: String, CodingKey { case kind, title, whenPhrase, estimateMin, isFocus }
+            let c = try decoder.container(keyedBy: K.self)
+            kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .task
+            title = try c.decode(String.self, forKey: .title)
+            whenPhrase = (try? c.decodeIfPresent(String.self, forKey: .whenPhrase)) ?? ""
+            estimateMin = (try? c.decodeIfPresent(Int.self, forKey: .estimateMin)) ?? 0
+            isFocus = (try? c.decodeIfPresent(Bool.self, forKey: .isFocus)) ?? false
         }
     }
 
@@ -99,18 +111,57 @@ public enum CaptureLLM {
         }
     }
 
+    // MARK: Qwen (local MLX) path
+
+    static let qwenSystem = instructions + """
+
+        Reply with JSON only, no prose: {"items":[{"kind":"task|habit|reminder|event","title":"...","whenPhrase":"...","estimateMin":0,"isFocus":false}]}
+        kind: task = something to do; habit = repeats; reminder = "remind me" or a nudge at a time; \
+        event = set time with people or at a place (meeting, call, appointment, class, lunch, dentist).
+        title: 1–6 words, no date/time/duration/repeat words. whenPhrase: date/time/repeat words exactly as said, else "".
+        estimateMin: minutes only if the user said so (an hour = 60), else 0. isFocus: true only if urgent/important.
+        """
+
+    struct Parsed: Decodable { var items: [Item] }
+
+    /// Thinking off, greedy, capped: capture is latency-bound. Dates still come from RuleParser in `map`.
+    public static func qwenGenerate(_ raw: String) async throws -> [Item] {
+        try await ModelJSON.decode(Parsed.self) {
+            try await LocalModel.shared.generate(system: qwenSystem, prompt: raw, thinking: false, maxTokens: 400)
+        }.items
+    }
+
+    /// Qwen measured warm on M-series 16GB; see ledger (Phase 0). Cold loads fall through to FM.
+    public static let qwenTimeout: Double = 6   // Phase 0: warm ≈3.45s (debug), load ≈2.7s overlaps dictation via prewarm
+
+    // MARK: chain
+
     /// Model result within `timeout`, else the rule parse. Never throws: capture must always save something.
     public static func parse(_ raw: String, now: Date = .now, timeout: Double = CaptureLLM.timeout,
-                             generate: @escaping @Sendable (String) async throws -> [Item] = { try await CaptureLLM.generate($0) }) async -> [ParsedCapture] {
-        let items: [Item]? = await withTaskGroup(of: [Item]?.self) { group in
+                             generate: @escaping Generator = { try await CaptureLLM.generate($0) }) async -> [ParsedCapture] {
+        await parse(raw, now: now, chain: [(generate, timeout)])
+    }
+
+    /// Each (generator, timeout) in order; the first non-empty result wins, else RuleParser.parseMany.
+    public static func parse(_ raw: String, now: Date = .now, chain: [(Generator, Double)],
+                             onUse: @Sendable (Int) -> Void = { _ in }) async -> [ParsedCapture] {
+        for (i, (generate, timeout)) in chain.enumerated() {
+            if let items = await run(raw, generate, timeout), !items.isEmpty {
+                onUse(i)
+                return map(items, raw: raw, now: now)
+            }
+        }
+        return RuleParser.parseMany(raw, now: now)
+    }
+
+    static func run(_ raw: String, _ generate: @escaping Generator, _ timeout: Double) async -> [Item]? {
+        await withTaskGroup(of: [Item]?.self) { group in
             group.addTask { try? await generate(raw) }
             group.addTask { try? await Task.sleep(for: .seconds(timeout)); return nil }
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
         }
-        guard let items, !items.isEmpty else { return RuleParser.parseMany(raw, now: now) }
-        return map(items, raw: raw, now: now)
     }
 
     /// Model labels + RuleParser dates.
@@ -133,17 +184,5 @@ public enum CaptureLLM {
             p.isFocus = i.isFocus || (p.estimateMin >= 60 && p.kind != .event)
             return p
         }
-    }
-}
-
-extension Store {
-    /// Model calls today, shown in Settings.
-    public func llmCallsToday(now: Date = .now) -> Int {
-        let parts = ((try? setting("llmCalls")) ?? nil)?.split(separator: "=") ?? []
-        return parts.count == 2 && parts[0] == Store.dayKey(now) ? Int(parts[1]) ?? 0 : 0
-    }
-
-    public func recordLLMCall(now: Date = .now) {
-        try? setSetting("llmCalls", "\(Store.dayKey(now))=\(llmCallsToday(now: now) + 1)")
     }
 }
