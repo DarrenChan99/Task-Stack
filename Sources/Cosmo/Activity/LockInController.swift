@@ -47,12 +47,15 @@ final class LockInController {
         if !isOn { onDrift(nil) }
     }
 
-    /// "This is work": user verdict, wins over everything, relabels the last hour.
-    func markAsWork(_ key: String) {
-        let category = Classifier.rule(key)?.category ?? ((try? store.classifications())?[key]?.category ?? "Other")
-        let cat = ["YouTube", "Video", "Social", "Games"].contains(category) ? "Other" : category
-        try? store.setClassification(Classification(key: key, verdict: .on, category: cat, source: .user))
-        try? store.relabelSegments(key: key, verdict: .on, category: cat, since: .now.addingTimeInterval(-3600))
+    /// "This is work": user verdict, wins over everything, relabels the last hour. On a distracting site only that
+    /// title (one lecture on YouTube) becomes work, not the whole site.
+    func markAsWork(_ drift: DriftDetector.Drift) {
+        let key = Classifier.workKey(drift.key, title: drift.title)
+        let scoped = key != drift.key
+        let category = scoped ? "Other" : (Classifier.rule(drift.key)?.category ?? ((try? store.classifications())?[drift.key]?.category ?? "Other"))
+        try? store.setClassification(Classification(key: key, verdict: .on, category: category, source: .user))
+        try? store.relabelSegments(key: drift.key, title: scoped ? drift.title : nil, verdict: .on, category: category,
+                                   since: .now.addingTimeInterval(-3600))
         onDrift(nil)
     }
 
@@ -62,7 +65,7 @@ final class LockInController {
         refresh(now: to)
         guard to.timeIntervalSince(from) >= 1 else { return }
         let key = Classifier.key(bundleId: s.bundleId, url: s.url)
-        let label = classifier.classify(key: key, title: s.title, cache: (try? store.classifications()) ?? [:])
+        let label = classifier.classify(key: key, title: s.title, cache: (try? store.classifications()) ?? [:], queue: isOn)
         let seg = ActivitySegment(start: from, end: to, app: s.app, bundleId: s.bundleId, title: s.title, url: s.url,
                                   category: label?.category ?? "Other", verdict: label?.verdict ?? .neutral, lockIn: isOn)
         try? store.logActivity(seg)

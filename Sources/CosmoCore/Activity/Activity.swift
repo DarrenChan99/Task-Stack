@@ -100,12 +100,15 @@ extension Store {
     // MARK: activity
 
     /// Extend the last segment if the sample matches it and it ended within `gap` seconds, else start a new one.
+    /// Merged segments stop growing at this length, so a range query can bound `start` and use its index.
+    public static let maxSegment: TimeInterval = 3600
+
     @discardableResult
     public func logActivity(_ sample: ActivitySegment, gap: TimeInterval = 30) throws -> ActivitySegment {
         try db.write { db in
             if var last = try ActivitySegment.order(Column("id").desc).fetchOne(db),
                last.bundleId == sample.bundleId, last.title == sample.title, last.url == sample.url,
-               sample.start.timeIntervalSince(last.end) <= gap {
+               sample.start.timeIntervalSince(last.end) <= gap, sample.end.timeIntervalSince(last.start) <= Self.maxSegment {
                 last.end = sample.end
                 last.verdict = sample.verdict
                 last.category = sample.category
@@ -121,15 +124,21 @@ extension Store {
 
     public func segments(from: Date, to: Date) throws -> [ActivitySegment] {
         try db.read {
-            try ActivitySegment.filter(Column("end") > from && Column("start") < to).order(Column("start")).fetchAll($0)
+            try ActivitySegment.filter(Column("start") >= from.addingTimeInterval(-Self.maxSegment) && Column("start") < to && Column("end") > from)
+                .order(Column("start")).fetchAll($0)
         }
     }
 
+    /// Retention: Stats look back a month; nightly drops anything older than 90 days.
+    public func pruneActivity(before date: Date) throws {
+        _ = try db.write { try ActivitySegment.filter(Column("end") < date).deleteAll($0) }
+    }
+
     /// A late classifier answer relabels the recent segments for that key, so drift and Stats see it.
-    public func relabelSegments(key: String, verdict: Verdict, category: String, since: Date) throws {
+    public func relabelSegments(key: String, title: String? = nil, verdict: Verdict, category: String, since: Date) throws {
         try db.write {
-            try $0.execute(sql: "UPDATE activitySegment SET verdict = ?, category = ? WHERE key = ? AND end >= ?",
-                           arguments: [verdict, category, key, since])
+            try $0.execute(sql: "UPDATE activitySegment SET verdict = ?, category = ? WHERE key = ? AND end >= ? AND (? IS NULL OR title = ?)",
+                           arguments: [verdict, category, key, since, title, title])
         }
     }
 

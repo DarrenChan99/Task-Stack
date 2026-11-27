@@ -127,7 +127,7 @@ public enum CaptureLLM {
     /// Thinking off, greedy, capped: capture is latency-bound. Dates still come from RuleParser in `map`.
     public static func qwenGenerate(_ raw: String) async throws -> [Item] {
         try await ModelJSON.decode(Parsed.self) {
-            try await LocalModel.shared.generate(system: qwenSystem, prompt: raw, thinking: false, maxTokens: 400)
+            try await LocalModel.shared.generate(system: qwenSystem, prompt: raw, thinking: false, maxTokens: 400, priority: true)
         }.items
     }
 
@@ -154,14 +154,17 @@ public enum CaptureLLM {
         return RuleParser.parseMany(raw, now: now)
     }
 
+    /// First of result or timeout. The loser is cancelled but never awaited: a model stuck loading can't hold the capture.
     static func run(_ raw: String, _ generate: @escaping Generator, _ timeout: Double) async -> [Item]? {
-        await withTaskGroup(of: [Item]?.self) { group in
-            group.addTask { try? await generate(raw) }
-            group.addTask { try? await Task.sleep(for: .seconds(timeout)); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
+        let (first, yield) = AsyncStream.makeStream(of: [Item]?.self)
+        let work = Task { yield.yield(try? await generate(raw)) }
+        let timer = Task { try? await Task.sleep(for: .seconds(timeout)); yield.yield(nil) }
+        var it = first.makeAsyncIterator()
+        let result = await it.next() ?? nil
+        work.cancel()
+        timer.cancel()
+        yield.finish()
+        return result
     }
 
     /// Model labels + RuleParser dates.

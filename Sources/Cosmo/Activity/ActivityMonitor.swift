@@ -44,9 +44,35 @@ final class ActivityMonitor {
     func sample() {
         let now = Date.now
         if let current { onStretch(current, since, now) }
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        current = idle > Self.idleCutoff ? nil : Self.read()
         since = now
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        guard idle <= Self.idleCutoff else { current = nil; return }
+        // Cosmo's own panel or drift card isn't activity: the stretch before it keeps running (else the card
+        // that just came up would read as "back on task" and close itself).
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() { return }
+        guard var next = Self.read() else { current = nil; return }
+        if let current, current.bundleId == next.bundleId, current.title == next.title { next.url = current.url }
+        current = next
+        fetchURL(for: next)
+    }
+
+    private let scriptQueue = DispatchQueue(label: "cosmo.activity.applescript")
+    private var fetching = false
+
+    /// The address comes from AppleScript, which blocks until the browser answers (or its consent prompt is dealt
+    /// with), so it runs off the main thread and lands in the current sample when it arrives. One read at a time.
+    private func fetchURL(for s: Sample) {
+        guard Self.browsers.contains(s.bundleId), !fetching else { return }
+        fetching = true
+        let bid = s.bundleId
+        scriptQueue.async {
+            let url = Self.browserURL(bundleId: bid)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.fetching = false
+                if self.current?.bundleId == bid { self.current?.url = url }
+            }
+        }
     }
 
     private func pause() {
@@ -59,14 +85,14 @@ final class ActivityMonitor {
 
     static func read() -> Sample? {
         guard let app = NSWorkspace.shared.frontmostApplication, let bid = app.bundleIdentifier else { return nil }
-        return Sample(app: app.localizedName ?? bid, bundleId: bid, title: windowTitle(pid: app.processIdentifier),
-                      url: browserURL(bundleId: bid))
+        return Sample(app: app.localizedName ?? bid, bundleId: bid, title: windowTitle(pid: app.processIdentifier), url: nil)
     }
 
     /// Needs Accessibility permission; empty without it.
     static func windowTitle(pid: pid_t) -> String {
         guard AXIsProcessTrusted() else { return "" }
         let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)    // a hung app costs at most a second, not the 6s default
         var window: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success, let window else { return "" }
         var title: CFTypeRef?
@@ -74,17 +100,17 @@ final class ActivityMonitor {
         return (title as? String) ?? ""
     }
 
-    static let chromium = ["com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser",
+    nonisolated static let chromium = ["com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser",
                            "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
-    static let browsers = Set(chromium + ["com.apple.Safari", "org.mozilla.firefox"])
+    nonisolated static let browsers = Set(chromium + ["com.apple.Safari", "org.mozilla.firefox"])
 
     /// Safari and Chromium browsers via AppleScript (Automation permission, asked per browser). Firefox: title only.
-    static func browserURL(bundleId: String) -> String? {
+    nonisolated static func browserURL(bundleId: String) -> String? {
         let source: String
         if bundleId == "com.apple.Safari" {
-            source = #"tell application id "com.apple.Safari" to get URL of front document"#
+            source = "with timeout of 2 seconds\n" + #"tell application id "com.apple.Safari" to get URL of front document"# + "\nend timeout"
         } else if chromium.contains(bundleId) {
-            source = #"tell application id "\#(bundleId)" to get URL of active tab of front window"#
+            source = "with timeout of 2 seconds\n" + #"tell application id "\#(bundleId)" to get URL of active tab of front window"# + "\nend timeout"
         } else {
             return nil
         }

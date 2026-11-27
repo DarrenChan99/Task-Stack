@@ -7,7 +7,10 @@ public enum DriftDetector {
         public var label: String          // "YouTube"
         public var minutes: Int           // off-task minutes shown on the card
         public var key: String            // what "This is work" whitelists
-        public init(label: String, minutes: Int, key: String) { (self.label, self.minutes, self.key) = (label, minutes, key) }
+        public var title: String          // ...scoped to this window title on distracting sites
+        public init(label: String, minutes: Int, key: String, title: String = "") {
+            (self.label, self.minutes, self.key, self.title) = (label, minutes, key, title)
+        }
     }
 
     public struct Rules: Sendable {
@@ -46,6 +49,6 @@ public enum DriftDetector {
         let total = byLabel.values.reduce(0, +)
 
         guard streak >= rules.continuous || total >= rules.total else { return nil }
-        return Drift(label: current.label, minutes: Int(max(streak, total) / 60), key: current.key)
+        return Drift(label: current.label, minutes: Int(max(streak, total) / 60), key: current.key, title: current.title)
     }
 }

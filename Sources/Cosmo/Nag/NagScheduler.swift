@@ -119,8 +119,10 @@ final class NagScheduler {
                 self?.takeover.closeDrift()
             },
             isWork: { [weak self] in
-                self?.takeover.closeDrift()
-                self?.lockIn?.markAsWork(d.key)
+                guard let self else { return }
+                let shown = self.takeover.shownDrift
+                self.takeover.closeDrift()
+                self.lockIn?.markAsWork(shown)
             }))
     }
 

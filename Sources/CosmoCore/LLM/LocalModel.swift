@@ -37,6 +37,9 @@ public actor LocalModel {
     public private(set) var lastReasoning = ""
     private var loading: Task<ModelContainer, Error>?
     private var unloadTask: Task<Void, Never>?
+    /// One generation at a time (the actor alone is reentrant at every await); capture jumps the line.
+    private let gate = AsyncGate()
+    private var inFlight = 0
 
     public static var cacheDir: URL { URL.applicationSupportDirectory.appending(path: "Cosmo/models") }
 
@@ -65,7 +68,7 @@ public actor LocalModel {
     }
 
     private func loaded() async throws -> ModelContainer {
-        if let container { scheduleUnload(); return container }
+        if let container { return container }
         if let loading { return try await loading.value }
         state = Self.isDownloaded ? .loading : .downloading(0)
         let task = Task { () throws -> ModelContainer in
@@ -83,7 +86,7 @@ public actor LocalModel {
             container = c
             loading = nil
             state = .loaded
-            scheduleUnload()
+            if inFlight == 0 { scheduleUnload() }
             return c
         } catch {
             loading = nil
@@ -107,10 +110,22 @@ public actor LocalModel {
     }
 
     /// One greedy completion. `thinking` toggles Qwen's reasoning block (off for latency-bound jobs).
-    public func generate(system: String, prompt: String, thinking: Bool = false, maxTokens: Int = 512) async throws -> String {
-        let c = try await loaded()
+    public func generate(system: String, prompt: String, thinking: Bool = false, maxTokens: Int = 512,
+                         priority: Bool = false) async throws -> String {
+        inFlight += 1
         unloadTask?.cancel()
-        defer { scheduleUnload() }
+        defer {
+            inFlight -= 1
+            if inFlight == 0 { scheduleUnload() }    // never unload under a running call
+        }
+        return try await gate.run(priority: priority) {
+            try Task.checkCancellation()           // a capture that already timed out doesn't take its turn
+            return try await self.oneCall(system: system, prompt: prompt, thinking: thinking, maxTokens: maxTokens)
+        }
+    }
+
+    private func oneCall(system: String, prompt: String, thinking: Bool, maxTokens: Int) async throws -> String {
+        let c = try await loaded()
         let input = UserInput(chat: [.system(system), .user(prompt)], additionalContext: ["enable_thinking": thinking])
         let lm = try await c.prepare(input: input)
         var out = "", thought = ""

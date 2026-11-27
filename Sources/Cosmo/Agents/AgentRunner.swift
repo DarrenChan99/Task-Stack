@@ -69,11 +69,12 @@ final class AgentRunner {
                 let focus = ((try? store.activeItems()) ?? []).filter { $0.isFocus && $0.completedAt == nil }.map(\.title)
                 do {
                     try await classifier.runBatch(store: store, focus: focus) { system, prompt in
-                        try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: false, maxTokens: 800)
+                        try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: false, maxTokens: 1000)   // ≤ maxBatch results
                     }
                 } catch let e { error = String(describing: e) }
             case .nightly:
                 try? store.setSetting("lastNightly", Store.dayKey(.now))
+                try? store.pruneActivity(before: .now.addingTimeInterval(-90 * 86_400))
                 let report = await Nightly.run(store: store) { system, prompt, thinking, maxTokens in
                     try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: thinking, maxTokens: maxTokens)
                 }

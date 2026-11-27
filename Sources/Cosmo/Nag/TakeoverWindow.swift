@@ -11,6 +11,8 @@ final class TakeoverController {
                                       level: NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1))
     private(set) var current: (id: Int64, kind: Kind)?
     private let driftModel = DriftModel()
+    /// What the drift card shows now (it updates live; buttons act on this, not the first drift).
+    var shownDrift: DriftDetector.Drift { driftModel.drift }
 
     init() { panel.hasShadow = false }
 

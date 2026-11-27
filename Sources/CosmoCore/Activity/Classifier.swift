@@ -66,10 +66,12 @@ public final class Classifier: @unchecked Sendable {
     public init() {}
 
     /// Label for `key`, or nil (and queued for the model) when nothing knows it yet.
-    public func classify(key: String, title: String, cache: [String: Classification]) -> Label? {
+    public func classify(key: String, title: String, cache: [String: Classification], queue enqueue: Bool = true) -> Label? {
+        if let c = cache[Self.workKey(key, title: title, scoped: true)], c.source == .user { return (c.verdict, c.category) }
         if let c = cache[key], c.source != .model { return (c.verdict, c.category) }
         if let r = Self.rule(key) { return r }
         if let c = cache[key] { return (c.verdict, c.category) }
+        guard enqueue else { return nil }      // the model only runs during Lock in
         lock.withLock {
             if !asked.contains(key) {
                 asked.insert(key)
@@ -81,12 +83,27 @@ public final class Classifier: @unchecked Sendable {
 
     public var pending: [String: String] { lock.withLock { queue } }
 
-    /// Take the queue for one batch call.
-    public func drain() -> [String: String] {
+    /// "This is work" scope: a title on a distracting site (one lecture on YouTube), else the whole app/domain.
+    public static func workKey(_ key: String, title: String, scoped: Bool? = nil) -> String {
+        (scoped ?? (rule(key)?.verdict == .off)) && !title.isEmpty ? "\(key)|\(title)" : key
+    }
+
+    /// Keeps one batch's JSON well inside its token cap.
+    public static let maxBatch = 20
+
+    /// Take up to `max` queued keys for one batch call.
+    public func drain(max: Int = Classifier.maxBatch) -> [String: String] {
         lock.withLock {
-            defer { queue = [:] }
-            return queue
+            let take = queue.keys.sorted().prefix(max)
+            var out: [String: String] = [:]
+            for k in take { out[k] = queue.removeValue(forKey: k) }
+            return out
         }
+    }
+
+    /// A failed batch goes back so the next run retries it.
+    private func requeue(_ batch: [String: String]) {
+        lock.withLock { queue.merge(batch) { a, _ in a } }
     }
 
     // MARK: batch (AgentJob.classifier)
@@ -109,7 +126,13 @@ public final class Classifier: @unchecked Sendable {
         guard !batch.isEmpty else { return 0 }
         let lines = batch.sorted { $0.key < $1.key }.map { "- key: \($0.key) | window: \($0.value.prefix(80))" }.joined(separator: "\n")
         let prompt = "Focus tasks: \(focus.isEmpty ? "(none)" : focus.joined(separator: "; "))\nActivity:\n\(lines)"
-        let answers = try await ModelJSON.decode(Answers.self) { try await generate(Self.system, prompt) }
+        let answers: Answers
+        do {
+            answers = try await ModelJSON.decode(Answers.self) { try await generate(Self.system, prompt) }
+        } catch {
+            requeue(batch)
+            throw error
+        }
         var n = 0
         for a in answers.results where batch[a.key] != nil {
             try store.setClassification(Classification(key: a.key, verdict: a.verdict, category: a.category, source: .model, updatedAt: now))
