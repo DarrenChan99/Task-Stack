@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var nags: NagScheduler!
     private var calendar: CalendarService!
     private var lockIn: LockInController!
+    private var agents: AgentRunner!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -46,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onToggleLockIn = { [weak self] in self?.lockIn.toggle() }
         syncLockIn()
         lockIn.start()
+        agents = AgentRunner(store: store, classifier: lockIn.classifier)
+        model.agents = agents
+        agents.start()
         nags.tick()
         Debug.iconSheetIfRequested()
         if !args.bool(forKey: "openPanel"), args.string(forKey: "captureText") == nil { ActivityMonitor.explainOnce() }
