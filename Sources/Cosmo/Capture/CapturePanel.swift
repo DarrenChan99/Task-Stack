@@ -54,6 +54,8 @@ final class CaptureController {
     private var timers: [DispatchWorkItem] = []
     /// Debug override; the Settings switch is UserDefaults "listenOnOpen".
     var listenOnOpen = true
+    /// Returns true when a takeover card was showing and is now key.
+    var focusCard: () -> Bool = { false }
     private var listens: Bool { listenOnOpen && (UserDefaults.standard.object(forKey: "listenOnOpen") as? Bool ?? true) }
 
     init(store: Store, calendar: CalendarService) {
@@ -64,7 +66,11 @@ final class CaptureController {
         panel.host(CaptureView(model: model, onSubmit: { [weak self] in self?.submit() },
                                onUndo: { [weak self] in self?.undo() },
                                onType: { [weak self] in self?.switchToTyping() }))
-        KeyboardShortcuts.onKeyUp(for: .capture) { [weak self] in self?.toggle() }
+        KeyboardShortcuts.onKeyUp(for: .capture) { [weak self] in
+            guard let self else { return }
+            if self.focusCard() { return }   // a card Cosmo put up (click-only) takes the keyboard instead
+            self.toggle()
+        }
     }
 
     var isOpen: Bool { panel.isVisible }

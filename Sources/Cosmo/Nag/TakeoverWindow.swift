@@ -45,9 +45,15 @@ final class TakeoverController {
         panel.host(view.frame(width: 400, height: 420))
         let screen = FloatingPanel.activeScreen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: screen.midX - 200, y: screen.midY - 210))
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
+        panel.present(key: false)
         Debug.snapshotIfRequested(panel, key: "snapshotTakeover")
+    }
+
+    /// ⌥Space while a card is up jumps into it instead of opening the pill.
+    func focusIfVisible() -> Bool {
+        guard panel.isVisible else { return false }
+        panel.makeKey()
+        return true
     }
 
     func close() {

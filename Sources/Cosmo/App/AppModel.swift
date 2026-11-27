@@ -19,8 +19,16 @@ final class AppModel {
     @ObservationIgnored var onToggleLockIn: () -> Void = {}
     @ObservationIgnored var agents: AgentRunner?
     @ObservationIgnored var onLockInSettingsChanged: () -> Void = {}
-    /// Calendar events from today through the Coming-up horizon (empty without calendar access).
+    /// Calendar events kept as context (meetings etc.) from the start of this month to +45 days; deadlines and tasks
+    /// from the calendar are Items instead (CalendarTriage). Empty without calendar access.
     var events: [CalendarEvent] = []
+    /// Calendar events Cosmo couldn't place: the "to sort" chip and the check-in's sort step.
+    var toSort: [CalendarEvent] = []
+    var showCheckIn = false
+    var checkInStep = CheckInStep.greeting
+    /// The user sorted an event in the check-in: store the verdict, re-read the calendar so it imports.
+    @ObservationIgnored var onSortEvent: (CalendarEvent, CalendarKind) -> Void = { _, _ in }
+    @ObservationIgnored var onCheckInDone: () -> Void = {}
 
     struct Toast: Equatable {
         var text: String
@@ -61,7 +69,22 @@ final class AppModel {
     var todayKey: String { Store.dayKey(now) }
     var checkedToday: Set<Int64> { checks[todayKey] ?? [] }
     var groups: TodayGroups { TodayGrouping.group(items, now: now) }
-    var upcoming: [UpcomingRow] { Upcoming.merge(comingUp: groups.comingUp, events: events, now: now) }
+    /// Dated items only: calendar deadlines are already items, meetings are Week/Month context.
+    var upcoming: [UpcomingRow] { Upcoming.merge(comingUp: groups.comingUp, events: [], now: now) }
+
+    func openCheckIn(at step: CheckInStep = .greeting) {
+        showSettings = false
+        checkInStep = step
+        showCheckIn = true
+    }
+
+    /// "Let's go", "Lock in now" or "Skip today": done for today.
+    func finishCheckIn() {
+        UserDefaults.standard.set(todayKey, forKey: "lastCheckIn")
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "lastCheckInAt")
+        showCheckIn = false
+        onCheckInDone()
+    }
 
     var mascotState: MascotState {
         let level = items.filter { $0.completedAt == nil }.map(\.nagLevel).max() ?? 0

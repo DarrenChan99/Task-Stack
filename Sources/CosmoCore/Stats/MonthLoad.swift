@@ -2,15 +2,9 @@ import Foundation
 
 /// Month grid: day cells padded to whole weeks, shaded by planned minutes (LoadCalculator).
 public enum MonthLoad {
-    /// Accent alpha per planned load. Quiet days keep a faint tint, never none.
-    public static func alpha(_ minutes: Int) -> Double {
-        switch minutes {
-        case 0: 0.05
-        case ..<LoadCalculator.mediumMin: 0.12
-        case ..<150: 0.22
-        case ...LoadCalculator.heavyMin: 0.34
-        default: 0.50
-        }
+    /// 0…1 position on the theme's load ramp. sqrt-eased so light days still read; full at `fullScaleMin`.
+    public static func fraction(_ minutes: Int) -> Double {
+        min(Double(max(minutes, 0)) / Double(LoadCalculator.fullScaleMin), 1).squareRoot()
     }
 
     /// Start-of-day dates for the month containing `month`, nil-padded to full weeks from `calendar.firstWeekday`.

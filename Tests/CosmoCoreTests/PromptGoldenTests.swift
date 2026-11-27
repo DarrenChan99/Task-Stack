@@ -54,6 +54,45 @@ import Testing
         #expect(passed >= 18)
     }
 
+    /// Calendar sorter on Qwen: 10 titles the rules can't place, one batch. Target ≥ 9/10 (ask counts as wrong).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
+    func goldenCalendarTriageQwen() async throws {
+        let now = Date.now
+        func ev(_ t: String, allDay: Bool = false, hours: Double = 1) -> CalendarEvent {
+            CalendarEvent(id: t, title: t, start: now, end: now.addingTimeInterval(allDay ? 86_400 : hours * 3600), isAllDay: allDay)
+        }
+        let cases: [(CalendarEvent, Set<CalendarKind>)] = [
+            (ev("Finish college essay draft", hours: 2), [.task]),
+            (ev("Study for chem test", hours: 1.5), [.task]),
+            (ev("SAT registration closes", allDay: true), [.deadline]),
+            (ev("Science fair project final", allDay: true), [.deadline]),
+            (ev("Car insurance payment", allDay: true), [.deadline]),
+            (ev("Dentist", hours: 1), [.event]),
+            (ev("Lunch with Sam", hours: 1), [.event]),
+            (ev("Badminton practice", hours: 2), [.event]),
+            (ev("Flight to SFO", hours: 3), [.event]),
+            (ev("Return library books", allDay: true), [.task, .deadline]),
+        ]
+        let store = try Store(path: nil)
+        let triage = CalendarTriage()
+        for (e, _) in cases { #expect(CalendarTriage.rule(e) == nil, "\(e.title) is a rule case") ; _ = triage.verdict(e, cache: [:]) }
+        try await LocalModel.shared.download()
+        let t0 = ContinuousClock.now
+        try await triage.runBatch(store: store) { system, prompt in
+            try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: false, maxTokens: 1000)
+        }
+        let verdicts = try store.calendarVerdicts()
+        var passed = 0
+        for (e, want) in cases {
+            let got = verdicts[CalendarTriage.key(e.title)]
+            let ok = got.map { want.contains($0.verdict) } ?? false
+            if ok { passed += 1 }
+            print("\(ok ? "✓" : "✗") \(e.title) → \(got.map { "\($0.verdict) \($0.confidence)" } ?? "missing")")
+        }
+        print("calendar triage golden: \(passed)/10 in \(ContinuousClock.now - t0)")
+        #expect(passed >= 9)
+    }
+
     /// Runs every case; `prepare` does per-case warm-up (untimed) and returns the timed call.
     private func score(_ prepare: (String) async throws -> () async throws -> [CaptureLLM.Item]) async throws -> Int {
         var passed = 0

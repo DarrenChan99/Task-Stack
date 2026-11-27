@@ -49,4 +49,12 @@ import Testing
         let last = LoadCalculator.week([item(20), item(50, due: at(-3))], from: at(-7), now: now)
         #expect(last.map(\.minutes).reduce(0, +) == 50)
     }
+
+    @Test func timedMeetingsAddToTheirDayAllDayDoNot() {
+        let meet = CalendarEvent(id: "m", title: "Team sync", start: at(2, 9), end: at(2, 10))
+        let allDay = CalendarEvent(id: "h", title: "Holiday", start: at(2, 0), end: at(3, 0), isAllDay: true)
+        let days = LoadCalculator.week([item(30, due: at(2))], events: [meet, allDay], from: now, now: now)
+        #expect(days[2].minutes == 90)
+        #expect(days[2].items.count == 1)
+    }
 }

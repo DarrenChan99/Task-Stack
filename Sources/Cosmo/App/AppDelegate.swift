@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var calendar: CalendarService!
     private var lockIn: LockInController!
     private var agents: AgentRunner!
+    private var triageSoon: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -38,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onCapture = { [weak self] in self?.capture.open() }
         model.onAddText = { [weak self] in self?.capture.save($0) }
         nags = NagScheduler(store: store, model: model, status: status, panel: panel)
+        capture.focusCard = { [weak self] in self?.nags.takeover.focusIfVisible() ?? false }
         model.onSnooze = { [weak self] item in item.id.map { self?.nags.snooze($0) } }
         model.onItemsChanged = { [weak self] in self?.nags?.tick() }
         lockIn = LockInController(store: store)
@@ -50,6 +52,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockIn.start()
         agents = AgentRunner(store: store, classifier: lockIn.classifier)
         model.agents = agents
+        agents.onTriaged = { [weak self] in self?.refreshEvents() }
+        agents.onCheckInDue = { [weak self] in
+            guard let self, !self.model.showCheckIn else { return }
+            self.model.openCheckIn()
+            self.panel.show(pin: true, key: false)    // drops from the icon; Cosmo-initiated, so typing stays where it is
+        }
+        model.onSortEvent = { [weak self] e, kind in
+            try? self?.store.setCalendarVerdict(CalendarVerdict(key: CalendarTriage.key(e.title), verdict: kind, source: .user))
+            self?.refreshEvents()
+        }
+        model.onCheckInDone = { [weak self] in self?.panel.unpin() }
         agents.start()
         nags.tick()
         Debug.iconSheetIfRequested()
@@ -62,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if args.bool(forKey: "captureSubmit") { capture.submit() }
             Debug.snapshotIfRequested(capture.window)
         } else if args.bool(forKey: "openPanel") {
+            if args.bool(forKey: "checkIn") { model.openCheckIn() }
             panel.show()
             Debug.snapshotIfRequested(panel.panel)
         }
@@ -72,10 +86,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.locked = lockIn.isOn
     }
 
-    /// Today through the Coming-up horizon; Week reads the same list.
+    /// Start of this month to +45 days, so Month sees everything. Triage imports deadlines/tasks as Items, keeps the rest
+    /// as context, and queues unknowns for the sorter (10s debounce, model only).
     private func refreshEvents() {
-        let start = Calendar.current.startOfDay(for: .now)
-        model.events = calendar.events(from: start, to: Calendar.current.date(byAdding: .day, value: TodayGrouping.comingUpDays + 1, to: start)!)
+        guard let agents else { return }      // calendar access can answer before launch finishes
+        let cal = Calendar.current
+        let events = calendar.events(from: cal.dateInterval(of: .month, for: .now)!.start,
+                                     to: cal.date(byAdding: .day, value: 45, to: cal.startOfDay(for: .now))!)
+        let ready = LocalModel.isDownloaded && store.agentEnabled(.calendar)
+        guard let sorted = try? agents.triage.sort(events, store: store, modelReady: ready) else { model.events = events; return }
+        model.events = sorted.context
+        model.toSort = sorted.ask
+        if ready, !agents.triage.pending.isEmpty, triageSoon == nil {
+            let work = DispatchWorkItem { [weak self] in
+                self?.triageSoon = nil
+                self?.agents.run(.calendar, manual: false)
+            }
+            triageSoon = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
+        }
     }
 
     /// Opening Cosmo again from Applications, Spotlight or Finder while it's running shows the panel.

@@ -2,12 +2,13 @@ import Foundation
 
 /// Cosmo's own on-device model jobs. All share `LocalModel`; per-job state lives in the `setting` table.
 public enum AgentJob: String, CaseIterable, Sendable {
-    case capture, classifier, nightly
+    case capture, classifier, calendar, nightly
 
     public var title: String {
         switch self {
         case .capture: "Capture"
         case .classifier: "Window classifier"
+        case .calendar: "Calendar sorter"
         case .nightly: "Nightly planner"
         }
     }

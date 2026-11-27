@@ -8,7 +8,7 @@ struct WeekView: View {
 
     var body: some View {
         let cal = Calendar.current
-        let days = LoadCalculator.week(model.items, from: model.now, now: model.now)
+        let days = LoadCalculator.week(model.items, events: model.events, from: model.now, now: model.now)
         let last = LoadCalculator.week(model.items, from: cal.date(byAdding: .day, value: -7, to: model.now)!, now: model.now)
         VStack(alignment: .leading, spacing: 10) {
             Text(range(days)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.meta)
@@ -66,11 +66,11 @@ private struct DayRow: View {
             }
             if open {
                 ForEach(events, id: \.id) { e in
-                    line("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), dim: true)
+                    line("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), dim: true).opacity(0.7)
                 }
                 ForEach(load.items, id: \.id) { i in
-                    line(i.dueAt.map { _ in "◆" } ?? "●", i.title, Fmt.estimate(i.estimateMin), dim: i.completedAt != nil,
-                         glyph: i.dueAt != nil && i.kind != .habit ? Theme.amber : Theme.dim)
+                    line("●", i.title, Fmt.estimate(i.estimateMin), dim: i.completedAt != nil,
+                         glyph: i.dueAt != nil && i.kind != .habit ? Theme.accent : Theme.dim)
                 }
                 if events.isEmpty && load.items.isEmpty {
                     Text("Nothing planned").font(.system(size: 12)).foregroundStyle(Theme.meta).padding(.leading, 60)

@@ -12,7 +12,9 @@ struct PanelRootView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             tabs
-            if model.showSettings {
+            if model.showCheckIn {
+                CheckInView(model: model)
+            } else if model.showSettings {
                 SettingsView(model: model)
             } else {
                 switch tab {
@@ -34,12 +36,12 @@ struct PanelRootView: View {
         .cosmoGlass()
         .foregroundStyle(Theme.text)
         .onExitCommand {
-            if model.selecting { model.endSelection() } else if model.showSettings { model.showSettings = false } else { model.onClosePanel() }
+            if model.selecting { model.endSelection() } else if model.showCheckIn { model.showCheckIn = false } else if model.showSettings { model.showSettings = false } else { model.onClosePanel() }
         }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             MascotView(state: model.mascotState, scale: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
@@ -47,7 +49,7 @@ struct PanelRootView: View {
                 let left = model.groups.workLeftMin(checkedHabits: model.checkedToday)
                 if left > 0 {
                     (Text(Fmt.duration(left)).font(Theme.mono(12, .semibold)).foregroundColor(Theme.accent)
-                        + Text(" of work left today").font(.system(size: 12)).foregroundColor(Theme.meta))
+                        + Text(" of work left").font(.system(size: 12)).foregroundColor(Theme.meta))
                 } else {
                     Text("Nothing left today").font(.system(size: 12)).foregroundStyle(Theme.meta)
                 }
@@ -63,6 +65,12 @@ struct PanelRootView: View {
             }
             .buttonStyle(.plain)
             .help("Lock in: Cosmo steps in when you drift off task")
+            Button { model.openCheckIn() } label: {
+                Image(systemName: "sun.max").font(.system(size: 15)).frame(width: 32, height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Daily check-in")
+            .accessibilityLabel("Daily check-in")
             Button { model.showSettings = true } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 15)).frame(width: 32, height: 32).contentShape(Rectangle())
             }
@@ -76,7 +84,7 @@ struct PanelRootView: View {
     private var tabs: some View {
         HStack(spacing: 2) {
             ForEach(Tab.allCases, id: \.self) { t in
-                Button { tab = t; model.showSettings = false } label: {
+                Button { tab = t; model.showSettings = false; model.showCheckIn = false } label: {
                     Text(t.rawValue)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(t == tab ? Theme.text : Theme.dim)

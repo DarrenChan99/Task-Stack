@@ -12,6 +12,7 @@ public struct DayLoad: Equatable, Sendable, Identifiable {
 
 /// Planned minutes per day: estimates of items due that day plus habits scheduled on it.
 /// Today also carries undated and overdue open work, since that's what the Today list shows.
+/// Timed calendar events (meetings) add their minutes to the day they start on; all-day ones don't.
 public enum LoadCalculator {
     public static let mediumMin = 90       // 1.5h
     public static let heavyMin = 210       // 3.5h
@@ -21,7 +22,8 @@ public enum LoadCalculator {
         minutes > heavyMin ? .heavy : minutes >= mediumMin ? .medium : .light
     }
 
-    public static func week(_ items: [Item], from start: Date, days: Int = 7, now: Date, calendar: Calendar = .current) -> [DayLoad] {
+    public static func week(_ items: [Item], events: [CalendarEvent] = [], from start: Date, days: Int = 7, now: Date,
+                            calendar: Calendar = .current) -> [DayLoad] {
         let today = calendar.startOfDay(for: now)
         let live = items.filter { $0.deletedAt == nil }
         return (0..<days).map { offset in
@@ -34,7 +36,9 @@ public enum LoadCalculator {
                 if let done = item.completedAt { return done >= today && (item.dueAt ?? .distantPast) < today }
                 return (item.dueAt ?? .distantPast) < today
             }
-            return DayLoad(day: day, minutes: due.map(\.estimateMin).reduce(0, +), items: due)
+            let meetings = events.filter { !$0.isAllDay && calendar.isDate($0.start, inSameDayAs: day) }
+                .map { max(0, Int($0.end.timeIntervalSince($0.start) / 60)) }.reduce(0, +)
+            return DayLoad(day: day, minutes: due.map(\.estimateMin).reduce(0, +) + meetings, items: due)
         }
     }
 }

@@ -11,12 +11,12 @@ private func seg(_ d: Int, _ a: Double, _ b: Double, _ v: Verdict, _ cat: String
 }
 
 @Suite struct MonthLoadTests {
-    @Test func shadingBuckets() {
-        #expect(MonthLoad.alpha(0) == 0.05)       // quiet days stay faintly tinted, never empty
-        #expect(MonthLoad.alpha(30) == 0.12)
-        #expect(MonthLoad.alpha(90) == 0.22)
-        #expect(MonthLoad.alpha(200) == 0.34)
-        #expect(MonthLoad.alpha(211) == 0.50)
+    @Test func rampFractionIsSqrtEasedAndCapped() {
+        #expect(MonthLoad.fraction(0) == 0)
+        #expect(MonthLoad.fraction(90) == 0.5)        // a quarter of full scale reads as half the ramp
+        #expect(MonthLoad.fraction(360) == 1)
+        #expect(MonthLoad.fraction(900) == 1)
+        #expect(MonthLoad.fraction(30) < MonthLoad.fraction(60))
     }
 
     @Test func gridPadsToMondayWeeks() {

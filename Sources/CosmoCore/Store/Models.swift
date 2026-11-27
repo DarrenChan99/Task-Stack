@@ -24,6 +24,8 @@ public struct Item: Codable, Sendable, Hashable, Identifiable, FetchableRecord, 
     public var nagLevel: Int
     public var nextNagAt: Date?
     public var prepParentId: Int64?
+    /// The calendar event this task was imported from (CalendarTriage), so a moved event moves the task.
+    public var calendarEventId: String?
 
     public init(kind: ItemKind, title: String, notes: String = "", isFocus: Bool = false, estimateMin: Int = 15,
                 dueAt: Date? = nil, habitRule: String? = nil, createdAt: Date = .now) {

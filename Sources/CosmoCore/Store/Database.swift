@@ -92,6 +92,17 @@ public final class Store: Sendable {
             // V1 default: weekdays 5:30–9:30p.
             try db.execute(sql: "INSERT INTO lockInSchedule(weekdays, startMin, endMin) VALUES ('23456', 1050, 1290)")
         }
+        m.registerMigration("v4-calendar") { db in
+            try db.alter(table: "item") { t in t.add(column: "calendarEventId", .text) }
+            try db.create(index: "item_on_calendarEventId", on: "item", columns: ["calendarEventId"])
+            try db.create(table: "calendarVerdict") { t in
+                t.primaryKey("key", .text)
+                t.column("verdict", .text).notNull()                    // deadline | task | event | ask
+                t.column("source", .text).notNull()                     // user | model
+                t.column("confidence", .double).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+        }
         return m
     }
 

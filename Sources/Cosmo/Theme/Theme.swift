@@ -13,20 +13,28 @@ enum Theme {
     static let redSoft = Color(hex: 0xFF8A96)
     static let amber = Color(hex: 0xFFB86B)
     static let green = Color(hex: 0x7EE2A8)
-    /// User-picked theme ("crimson" | "graphite" | "midnight"; legacy "blue" = midnight), UserDefaults "accent".
-    /// Drives the accent and the top wash. `red` stays for attention states only.
-    static func accent(_ name: String?) -> Color {
-        switch name {
-        case "graphite": Color(hex: 0xB9BDC7)
-        case "midnight", "blue": Color(hex: 0x6CA8FF)
-        default: Color(hex: 0xFF7A8A)
-        }
+    /// One handcrafted palette per theme: accent, the top wash, the Month load ramp (quiet → full), text.
+    struct Palette {
+        var accent: Color, wash: Color, rampLow: Color, rampHigh: Color, text: Color
     }
-    static var accent: Color { accent(UserDefaults.standard.string(forKey: "accent")) }
-    static let themes = [("Crimson", "crimson"), ("Graphite", "graphite"), ("Midnight", "midnight")]
-    static let text = Color(hex: 0xF6F0F2)
-    static let dim = text.opacity(0.66)
-    static let meta = text.opacity(0.62)
+    static let palettes: [String: Palette] = [
+        "crimson": Palette(accent: Color(hex: 0xFF7A8A), wash: Color(hex: 0xFF7A8A), rampLow: Color(hex: 0x5A2430),
+                           rampHigh: Color(hex: 0xFF7A8A), text: Color(hex: 0xF6F0F2)),
+        "graphite": Palette(accent: Color(hex: 0xB9BDC7), wash: Color(hex: 0xB9BDC7), rampLow: Color(hex: 0x3A3D44),
+                            rampHigh: Color(hex: 0xB9BDC7), text: Color(hex: 0xF6F0F2)),
+        "midnight": Palette(accent: Color(hex: 0x6CA8FF), wash: Color(hex: 0x6CA8FF), rampLow: Color(hex: 0x24365A),
+                            rampHigh: Color(hex: 0x6CA8FF), text: Color(hex: 0xF6F0F2)),
+        "glacier": Palette(accent: Color(hex: 0x5EA8FF), wash: Color(hex: 0x8CC4FF), rampLow: Color(hex: 0x2A4E7A),
+                           rampHigh: Color(hex: 0x7DB9FF), text: Color(hex: 0xEEF3FA)),
+    ]
+    /// User-picked theme, UserDefaults "accent" (legacy "blue" = midnight). `red` stays for attention states only.
+    static func palette(_ name: String?) -> Palette { palettes[name == "blue" ? "midnight" : name ?? ""] ?? palettes["crimson"]! }
+    static var palette: Palette { palette(UserDefaults.standard.string(forKey: "accent")) }
+    static var accent: Color { palette.accent }
+    static let themes = [("Crimson", "crimson"), ("Graphite", "graphite"), ("Midnight", "midnight"), ("Glacier", "glacier")]
+    static var text: Color { palette.text }
+    static var dim: Color { text.opacity(0.66) }
+    static var meta: Color { text.opacity(0.62) }
     static let stage = Color(hex: 0x0B0608)
     static let glassTint = Color(hex: 0x16161A, 0.22)
     static let pillBG = Color(hex: 0x241E22, 0.82)
@@ -42,7 +50,7 @@ struct AuroraBackground: View {
     @AppStorage("accent") private var accent = "crimson"
 
     var body: some View {
-        LinearGradient(stops: [.init(color: Theme.accent(accent).opacity(0.06), location: 0),
+        LinearGradient(stops: [.init(color: Theme.palette(accent).wash.opacity(0.06), location: 0),
                                .init(color: .clear, location: 0.35)],
                        startPoint: .top, endPoint: .bottom)
             .allowsHitTesting(false)

@@ -23,9 +23,14 @@ final class FloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     func host(_ view: some View) {
-        let hosting = NSHostingView(rootView: view)
+        let hosting = FirstMouseHostingView(rootView: view)
         hosting.sizingOptions = []
         contentView = hosting
+    }
+
+    /// User-initiated → key (takes typing); Cosmo-initiated → front only, so it never steals the keyboard.
+    func present(key: Bool) {
+        key ? makeKeyAndOrderFront(nil) : orderFrontRegardless()
     }
 
     /// Screen with the mouse, the closest proxy for "active screen" without Accessibility access.
@@ -33,6 +38,11 @@ final class FloatingPanel: NSPanel {
         let p = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(p, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
+}
+
+/// A card shown without key still answers the first click (no "click to focus, click again").
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// The panel under the menu bar icon: 440 wide, as tall as its content up to 880. Closes on outside click unless pinned (nag level 3).
@@ -55,10 +65,10 @@ final class PanelController {
 
     func toggle() { isOpen && !pinned ? close() : show() }
 
-    func show(pin: Bool = false) {
+    func show(pin: Bool = false, key: Bool = true) {
         pinned = pinned || pin
         position()
-        panel.makeKeyAndOrderFront(nil)
+        panel.present(key: key)
         isOpen = true
         if outsideClick == nil {
             outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in

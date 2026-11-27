@@ -8,8 +8,20 @@ public struct CalendarEvent: Equatable, Hashable, Sendable, Identifiable {
     public var end: Date
     public var isAllDay: Bool
     public var colorHex: UInt32
+    /// Triage features (CalendarTriage.rule).
+    public var attendees: Int
+    public var calendarTitle: String
+    /// "local" | "caldav" | "exchange" | "subscription" | "birthday"
+    public var calendarType: String
+    /// Has a URL or a video-call link.
+    public var hasURL: Bool
 
-    public init(id: String, title: String, start: Date, end: Date, isAllDay: Bool = false, colorHex: UInt32 = 0xFFFFFF) {
+    public init(id: String, title: String, start: Date, end: Date, isAllDay: Bool = false, colorHex: UInt32 = 0xFFFFFF,
+                attendees: Int = 0, calendarTitle: String = "", calendarType: String = "local", hasURL: Bool = false) {
+        self.attendees = attendees
+        self.calendarTitle = calendarTitle
+        self.calendarType = calendarType
+        self.hasURL = hasURL
         self.id = id
         self.title = title
         self.start = start

@@ -1,7 +1,8 @@
 import CosmoCore
 import SwiftUI
 
-/// This month as a grid shaded by planned hours; deadline/event days are outlined with an amber ◆. Click a day for details.
+/// This month as a grid shaded along the theme's load ramp by planned hours (meetings included); deadline days get a
+/// 1px accent outline. Click a day for details.
 struct MonthView: View {
     @Bindable var model: AppModel
     @State private var open: Date?
@@ -10,7 +11,7 @@ struct MonthView: View {
         let cal = Calendar.current
         let grid = MonthLoad.grid(month: model.now, calendar: cal)
         let first = grid.compactMap { $0 }.first!
-        let loads = Dictionary(uniqueKeysWithValues: LoadCalculator.week(model.items, from: first, days: grid.compactMap { $0 }.count, now: model.now)
+        let loads = Dictionary(uniqueKeysWithValues: LoadCalculator.week(model.items, events: model.events, from: first, days: grid.compactMap { $0 }.count, now: model.now)
             .map { ($0.day, $0) })
         VStack(alignment: .leading, spacing: 10) {
             Text(model.now.formatted(.dateTime.month(.wide).year())).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.meta)
@@ -30,9 +31,14 @@ struct MonthView: View {
         }
     }
 
+    /// A day with an item due on it. Meetings are load context, not marks.
     private func marked(_ day: Date, _ load: DayLoad?, _ cal: Calendar) -> Bool {
-        (load?.items.contains { $0.kind != .habit && $0.dueAt.map { cal.isDate($0, inSameDayAs: day) } == true } ?? false)
-            || model.events.contains { cal.isDate($0.start, inSameDayAs: day) }
+        load?.items.contains { $0.kind != .habit && $0.dueAt.map { cal.isDate($0, inSameDayAs: day) } == true } ?? false
+    }
+
+    private func shade(_ minutes: Int) -> some ShapeStyle {
+        let p = Theme.palette, f = MonthLoad.fraction(minutes)
+        return p.rampLow.mix(with: p.rampHigh, by: f).opacity(max(0.06, 0.12 + 0.5 * f))
     }
 
     private func cell(_ day: Date, load: DayLoad?, cal: Calendar) -> some View {
@@ -41,15 +47,12 @@ struct MonthView: View {
         return Button {
             withAnimation(.spring(duration: 0.3, bounce: 0.1)) { open = open == day ? nil : day }
         } label: {
-            VStack(spacing: 1) {
-                Text(day.formatted(.dateTime.day())).font(Theme.mono(11, isToday ? .bold : .regular))
-                    .foregroundStyle(isToday ? Theme.text : Theme.dim)
-                Text(mark ? "◆" : " ").font(.system(size: 7)).foregroundStyle(Theme.amber)
-            }
+            Text(day.formatted(.dateTime.day())).font(Theme.mono(11, isToday ? .bold : .regular))
+                .foregroundStyle(isToday ? Theme.text : Theme.dim)
             .frame(maxWidth: .infinity).frame(height: 34)
-            .background(Theme.accent.opacity(MonthLoad.alpha(load?.minutes ?? 0)), in: RoundedRectangle(cornerRadius: 7))
+            .background(shade(load?.minutes ?? 0), in: RoundedRectangle(cornerRadius: 7))
             .overlay {
-                if mark { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.accent, lineWidth: 2) }
+                if mark { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.accent.opacity(0.9), lineWidth: 1) }
                 else if open == day { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.white.opacity(0.3)) }
             }
             .contentShape(Rectangle())
@@ -66,10 +69,9 @@ struct MonthView: View {
                 Spacer()
                 Text(load.minutes == 0 ? "Free" : Fmt.duration(load.minutes)).font(Theme.mono(12)).foregroundStyle(Theme.meta)
             }
-            ForEach(events, id: \.id) { e in row("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), Theme.dim) }
+            ForEach(events, id: \.id) { e in row("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), Theme.meta).opacity(0.7) }
             ForEach(load.items, id: \.id) { i in
-                row(i.kind == .habit ? "●" : i.dueAt != nil ? "◆" : "●", i.title, Fmt.estimate(i.estimateMin),
-                    i.dueAt != nil && i.kind != .habit ? Theme.amber : Theme.dim)
+                row("●", i.title, Fmt.estimate(i.estimateMin), i.dueAt != nil && i.kind != .habit ? Theme.accent : Theme.dim)
             }
             if events.isEmpty && load.items.isEmpty {
                 Text("Nothing planned").font(.system(size: 12)).foregroundStyle(Theme.meta)

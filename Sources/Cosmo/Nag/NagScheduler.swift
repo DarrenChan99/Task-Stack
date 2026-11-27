@@ -8,7 +8,7 @@ final class NagScheduler {
     private let status: StatusItemController
     private let panel: PanelController
     private let banner = BannerNotifier()
-    private let takeover = TakeoverController()
+    let takeover = TakeoverController()
     private var timer: Timer?
     private var ticking = false
     var lockIn: LockInController?
@@ -68,7 +68,7 @@ final class NagScheduler {
             guard let item = items.first(where: { $0.id == id }) else { continue }
             switch delivery {
             case .banner: banner.post(item, now: now)
-            case .panel: panel.show(pin: true)
+            case .panel: panel.show(pin: true, key: false)
             case .takeover: takeover.show(.takeover, item: item, workLeftMin: workLeft(items, now), actions: cardActions(id))
             case .decision: takeover.show(.decision, item: item, workLeftMin: workLeft(items, now), actions: cardActions(id))
             }
@@ -84,7 +84,7 @@ final class NagScheduler {
     private func updateIcon(_ items: [Item], now: Date) {
         let forced = UserDefaults.standard.object(forKey: "icon") != nil ? UserDefaults.standard.integer(forKey: "icon") : nil
         let level = forced ?? NagEngine.iconLevel(items)
-        if level < 3 { panel.unpin() }
+        if level < 3, !model.showCheckIn { panel.unpin() }   // the check-in stays until answered
         switch level {
         case 0: status.set(.outline)
         case 1: status.set(.dot)

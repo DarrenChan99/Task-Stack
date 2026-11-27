@@ -37,6 +37,17 @@ struct TodayView: View {
         let g = model.groups
         VStack(alignment: .leading, spacing: 12) {
             ProgressHeader(progress: Progress.make(g, checkedHabits: model.checkedToday))
+            if !model.toSort.isEmpty {
+                Button { model.openCheckIn(at: .sort) } label: {
+                    Label("\(model.toSort.count) to sort", systemImage: "tray")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10).frame(height: 26)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Calendar entries Cosmo couldn't place")
+            }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     if !g.focus.isEmpty {
