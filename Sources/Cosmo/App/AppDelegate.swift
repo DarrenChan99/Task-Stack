@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var capture: CaptureController!
     private var nags: NagScheduler!
     private var calendar: CalendarService!
+    private var lockIn: LockInController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -19,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        let args = UserDefaults.standard
         model = AppModel(store: store)
         if UserDefaults.standard.bool(forKey: "seed") { model.seedSamples() }
         model.showSettings = UserDefaults.standard.bool(forKey: "settings")
@@ -37,10 +39,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         nags = NagScheduler(store: store, model: model, status: status, panel: panel)
         model.onSnooze = { [weak self] item in item.id.map { self?.nags.snooze($0) } }
         model.onItemsChanged = { [weak self] in self?.nags?.tick() }
+        lockIn = LockInController(store: store)
+        nags.lockIn = lockIn
+        lockIn.onDrift = { [weak self] in self?.nags.drift($0) }
+        lockIn.onChange = { [weak self] in self?.syncLockIn() }
+        model.onToggleLockIn = { [weak self] in self?.lockIn.toggle() }
+        syncLockIn()
+        lockIn.start()
         nags.tick()
         Debug.iconSheetIfRequested()
+        if !args.bool(forKey: "openPanel"), args.string(forKey: "captureText") == nil { ActivityMonitor.explainOnce() }
 
-        let args = UserDefaults.standard
         if let text = args.string(forKey: "captureText") {
             capture.listenOnOpen = false
             capture.open()
@@ -51,6 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.show()
             Debug.snapshotIfRequested(panel.panel)
         }
+    }
+
+    private func syncLockIn() {
+        model.lockedIn = lockIn.isOn
+        status.locked = lockIn.isOn
     }
 
     /// Today through the Coming-up horizon; Week reads the same list.

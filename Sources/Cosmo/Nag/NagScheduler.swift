@@ -11,6 +11,9 @@ final class NagScheduler {
     private let takeover = TakeoverController()
     private var timer: Timer?
     private var ticking = false
+    var lockIn: LockInController?
+    /// After "Back to…" or "5 more min" the drift card stays down until this passes (then it repeats).
+    private var driftQuietUntil = Date.distantPast
 
     init(store: Store, model: AppModel, status: StatusItemController, panel: PanelController) {
         self.store = store
@@ -42,6 +45,7 @@ final class NagScheduler {
         ticking = true
         defer { ticking = false }
         let now = Date.now
+        lockIn?.refresh(now: now)
         guard var items = try? store.activeItems() else { return }
         let checked = (try? store.habitChecks(day: Store.dayKey(now))) ?? []
         let actions = NagEngine.evaluate(items, checkedHabits: checked, now: now, settings: settings)
@@ -91,6 +95,33 @@ final class NagScheduler {
                 .compactMap { NagEngine.dueTime($0, now: now, calendar: .current) }.min() ?? now
             status.set(.counter(minutes: max(0, Int(now.timeIntervalSince(due) / 60))))
         }
+    }
+
+    // MARK: Lock in drift
+
+    /// Every drift evaluation. Off task while locked in → the drift card (live minutes), repeating every 10 min.
+    func drift(_ d: DriftDetector.Drift?) {
+        model.drifting = d != nil
+        guard let d else { return takeover.closeDrift() }
+        let now = Date.now
+        guard now >= driftQuietUntil, let items = try? store.activeItems() else { return }
+        let g = TodayGrouping.group(items, now: now)
+        let focus = g.focus.first ?? g.tasks.first
+        let scale = Debug.fast ? 30.0 / 600 : 1
+        takeover.showDrift(d, workLeftMin: workLeft(items, now), focus: focus, actions: DriftActions(
+            back: { [weak self] in
+                self?.driftQuietUntil = .now.addingTimeInterval(600 * scale)
+                self?.takeover.closeDrift()
+                self?.panel.show()
+            },
+            snooze: { [weak self] in
+                self?.driftQuietUntil = .now.addingTimeInterval(300 * scale)
+                self?.takeover.closeDrift()
+            },
+            isWork: { [weak self] in
+                self?.takeover.closeDrift()
+                self?.lockIn?.markAsWork(d.key)
+            }))
     }
 
     // MARK: actions (banner, takeover, decision card, Today hover)

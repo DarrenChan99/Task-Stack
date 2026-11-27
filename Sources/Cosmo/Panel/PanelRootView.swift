@@ -6,6 +6,7 @@ enum Tab: String, CaseIterable { case today = "Today", week = "Week", stats = "S
 
 struct PanelRootView: View {
     @Bindable var model: AppModel
+    @AppStorage("accent") private var accent = "crimson"
     @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "tab")?.capitalized ?? "") ?? .today
 
     var body: some View {
@@ -27,6 +28,7 @@ struct PanelRootView: View {
         .frame(maxWidth: .infinity, maxHeight: PanelController.maxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.onPanelHeight($0) }
+        .id(accent)   // rebuild children so Theme.accent picks up a theme change
         .background { AuroraBackground() }
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .cosmoGlass()
@@ -44,13 +46,23 @@ struct PanelRootView: View {
                     .font(.system(size: 17, weight: .semibold))
                 let left = model.groups.workLeftMin(checkedHabits: model.checkedToday)
                 if left > 0 {
-                    (Text(Fmt.duration(left)).font(Theme.mono(12, .semibold)).foregroundColor(Theme.red)
+                    (Text(Fmt.duration(left)).font(Theme.mono(12, .semibold)).foregroundColor(Theme.accent)
                         + Text(" of work left today").font(.system(size: 12)).foregroundColor(Theme.meta))
                 } else {
                     Text("Nothing left today").font(.system(size: 12)).foregroundStyle(Theme.meta)
                 }
             }
             Spacer()
+            Button { model.onToggleLockIn() } label: {
+                Label(model.lockedIn ? "Locked in" : "Lock in", systemImage: model.lockedIn ? "lock.fill" : "lock.open")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(model.lockedIn ? Theme.accent : Theme.dim)
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(Color.white.opacity(model.lockedIn ? 0.10 : 0.05), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Lock in: Cosmo steps in when you drift off task")
             Button { model.showSettings = true } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 15)).frame(width: 32, height: 32).contentShape(Rectangle())
             }

@@ -17,7 +17,6 @@ public final class Store: Sendable {
         return try Store(path: dir.appending(path: "cosmo.sqlite").path)
     }
 
-    // V1 tables minus activitySegment, classification, lockInSchedule (added with Lock in).
     static var migrator: DatabaseMigrator {
         var m = DatabaseMigrator()
         m.registerMigration("v1") { db in
@@ -62,6 +61,36 @@ public final class Store: Sendable {
                 t.add(column: "captureId", .integer)
                 t.add(column: "eventId", .text)
             }
+        }
+        m.registerMigration("v3-activity") { db in
+            try db.create(table: "activitySegment") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("start", .datetime).notNull().indexed()
+                t.column("end", .datetime).notNull()
+                t.column("app", .text).notNull()
+                t.column("bundleId", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("url", .text)
+                t.column("key", .text).notNull().indexed()       // classification key: domain, else bundle id
+                t.column("category", .text).notNull()
+                t.column("verdict", .text).notNull()
+                t.column("lockIn", .boolean).notNull().defaults(to: false)
+            }
+            try db.create(table: "classification") { t in
+                t.primaryKey("key", .text)
+                t.column("verdict", .text).notNull()
+                t.column("category", .text).notNull()
+                t.column("source", .text).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+            try db.create(table: "lockInSchedule") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("weekdays", .text).notNull()                   // HabitRule digits, 1 = Sunday
+                t.column("startMin", .integer).notNull()
+                t.column("endMin", .integer).notNull()
+            }
+            // V1 default: weekdays 5:30–9:30p.
+            try db.execute(sql: "INSERT INTO lockInSchedule(weekdays, startMin, endMin) VALUES ('23456', 1050, 1290)")
         }
         return m
     }

@@ -12,6 +12,8 @@ final class StatusItemController {
     private var pulse: Timer?
     private var pulseOn = true
     private(set) var state: IconState = .solid
+    /// Lock in shows a small lock beside the stripes.
+    var locked = false { didSet { if locked != oldValue { render() } } }
 
     init(onClick: @escaping () -> Void) {
         let target = ClickTarget(onClick)
@@ -48,8 +50,8 @@ final class StatusItemController {
 
     private func render() {
         item.button?.alphaValue = 1
-        item.button?.image = Self.image(for: state)
-        item.button?.setAccessibilityLabel("Cosmo")
+        item.button?.image = Self.image(for: state, locked: locked)
+        item.button?.setAccessibilityLabel(locked ? "Cosmo, locked in" : "Cosmo")
     }
 
     // MARK: drawing
@@ -62,7 +64,7 @@ final class StatusItemController {
     }
 
     /// nonisolated: NSImage may run the drawing handlers on any thread.
-    nonisolated static func image(for state: IconState) -> NSImage {
+    nonisolated static func image(for state: IconState, locked: Bool = false) -> NSImage {
         let red = NSColor(red: 1, green: 0x5C / 255, blue: 0x6C / 255, alpha: 1)
         if case .counter(let m) = state {
             let text = NSAttributedString(string: "\(m)m", attributes: [
@@ -79,11 +81,14 @@ final class StatusItemController {
             }
         }
         let lit = switch state { case .outline: 0; case .dot: 1; case .solid: 2; default: 3 }
-        let img = NSImage(size: NSSize(width: 16, height: 14), flipped: false) { _ in
+        let lock = locked ? NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .bold)) : nil
+        let img = NSImage(size: NSSize(width: lock == nil ? 16 : 26, height: 14), flipped: false) { _ in
             for (i, stripe) in stripes().enumerated() {
                 (state == .alert ? red : NSColor.black.withAlphaComponent(i < lit ? 1 : 0.35)).setFill()
                 stripe.fill()
             }
+            if let lock { lock.draw(in: NSRect(x: 18.5, y: 0, width: 7.5, height: 9)) }
             return true
         }
         // Template unless red, so the system tints it for light/dark menu bars (alpha carries dim vs lit).

@@ -14,6 +14,9 @@ final class AppModel {
     var selecting = false
     var toast: Toast?
     var showSettings = false
+    var lockedIn = false
+    var drifting = false
+    @ObservationIgnored var onToggleLockIn: () -> Void = {}
     /// Calendar events from today through the Coming-up horizon (empty without calendar access).
     var events: [CalendarEvent] = []
 
@@ -61,6 +64,8 @@ final class AppModel {
     var mascotState: MascotState {
         let level = items.filter { $0.completedAt == nil }.map(\.nagLevel).max() ?? 0
         if level >= 3 { return .alert }
+        if drifting { return .confused }
+        if lockedIn { return .work }
         return groups.workLeftMin(checkedHabits: checkedToday) == 0 ? .sleep : .idle
     }
 
