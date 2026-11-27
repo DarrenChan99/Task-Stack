@@ -177,5 +177,19 @@ final class AppModel {
         if let footwork {
             for d in 1...5 { try? store.toggleHabit(footwork, day: Store.dayKey(inDays(-d))) }
         }
+        // Activity for Stats: a few focus/drift stretches per day this week.
+        let plan: [(Double, Double, String, String, Verdict)] = [
+            (9.5, 11, "Xcode", "Code", .on), (11, 11.6, "YouTube", "YouTube", .off), (13, 15, "Onshape", "CAD", .on),
+            (16, 16.7, "Discord", "Chat", .neutral), (19, 21, "Canvas", "School", .on), (21, 21.5, "YouTube", "YouTube", .off),
+        ]
+        for d in 0..<5 {
+            let day = cal.startOfDay(for: cal.date(byAdding: .day, value: -d, to: .now)!)
+            for (i, p) in plan.enumerated() where (i + d) % 5 != 4 {
+                var seg = ActivitySegment(start: day.addingTimeInterval(p.0 * 3600), end: day.addingTimeInterval(p.1 * 3600),
+                                          app: p.2, bundleId: "seed.\(p.2)", category: p.3, verdict: p.4, lockIn: true)
+                if seg.end < .now { try? store.db.write { try seg.insert($0) } }
+            }
+        }
+        try? store.setSetting("statsSummary", "Two hours of CAD before lunch. That's the good stuff.")
     }
 }

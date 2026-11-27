@@ -41,7 +41,7 @@ struct StatsView: View {
             .padding(12).card()
             VStack(alignment: .leading, spacing: 8) {
                 section("Longest focus streak")
-                bar(Double(act.longestFocusMin) / Double(max(act.focusedMin, act.longestFocusMin, 1)), Theme.green, Fmt.duration(act.longestFocusMin))
+                bar(Double(act.longestFocusMin) / 240, Theme.green, Fmt.duration(act.longestFocusMin))   // full at 4h
             }
             .padding(12).card()
             if !act.byCategory.isEmpty {
