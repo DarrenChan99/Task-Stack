@@ -41,10 +41,21 @@ public final class Classifier: @unchecked Sendable {
         return r
     }()
 
-    /// Domain (without www./m.) when there's an address, else the bundle id.
-    public static func key(bundleId: String, url: String?) -> String {
+    /// Site names browsers put in window titles, for when the address can't be read (Dia, Firefox).
+    static let titleSites: [(name: String, domain: String)] = [
+        ("YouTube", "youtube.com"), ("Netflix", "netflix.com"), ("Twitch", "twitch.tv"), ("Reddit", "reddit.com"),
+        ("Instagram", "instagram.com"), ("TikTok", "tiktok.com"), ("Facebook", "facebook.com"), ("GitHub", "github.com"),
+        ("Stack Overflow", "stackoverflow.com"), ("Google Docs", "docs.google.com"), ("Google Classroom", "classroom.google.com"),
+        ("Khan Academy", "khanacademy.org"), ("Quizlet", "quizlet.com"), ("Desmos", "desmos.com"), ("Overleaf", "overleaf.com"),
+        ("Notion", "notion.so"), ("Claude", "claude.ai"), ("Gmail", "mail.google.com"), ("Discord", "discord.com"),
+        ("Canvas", "instructure.com"), ("Onshape", "onshape.com"), ("College Board", "collegeboard.org"),
+    ]
+
+    /// Domain (without www./m.) when there's an address; else a site named in a browser's window title (`title` is
+    /// passed for browsers only); else the bundle id.
+    public static func key(bundleId: String, url: String?, title: String? = nil) -> String {
         guard let url, let host = URL(string: url.contains("://") ? url : "https://\(url)")?.host()?.lowercased(), !host.isEmpty
-        else { return bundleId }
+        else { return title.flatMap { t in titleSites.first { t.localizedCaseInsensitiveContains($0.name) }?.domain } ?? bundleId }
         for prefix in ["www.", "m.", "mobile."] where host.hasPrefix(prefix) { return String(host.dropFirst(prefix.count)) }
         return host
     }
@@ -71,7 +82,7 @@ public final class Classifier: @unchecked Sendable {
         if let c = cache[key], c.source != .model { return (c.verdict, c.category) }
         if let r = Self.rule(key) { return r }
         if let c = cache[key] { return (c.verdict, c.category) }
-        guard enqueue else { return nil }      // the model only runs during Lock in
+        guard enqueue else { return nil }
         lock.withLock {
             if !asked.contains(key) {
                 asked.insert(key)

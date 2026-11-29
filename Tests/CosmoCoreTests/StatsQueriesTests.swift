@@ -49,3 +49,40 @@ import Testing
         #expect(StatsQueries.snoozes([item(3)]).most == nil)
     }
 }
+
+@Suite struct FocusWindowTests {
+    let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/Los_Angeles")!; return c }()
+    func at(_ d: Int, _ h: Double) -> Date { cal.date(from: DateComponents(year: 2026, month: 11, day: d))!.addingTimeInterval(h * 3600) }
+    func seg(_ d: Int, _ a: Double, _ b: Double, _ v: Verdict = .on) -> ActivitySegment {
+        ActivitySegment(start: at(d, a), end: at(d, b), app: "Xcode", bundleId: "x", category: "Code", verdict: v)
+    }
+
+    @Test func bestTwoHourWindowOverTwoWeeks() {
+        let now = at(28, 12)
+        var segs = (20...27).map { seg($0, 19, 21) }               // evenings, 8 × 2h
+        segs += [seg(27, 9, 12), seg(26, 9, 10)]                     // some mornings
+        segs += [seg(25, 14, 18, .off)]                              // drift doesn't count
+        segs += [seg(1, 14, 18)]                                     // Nov 1: older than 14 days
+        #expect(StatsQueries.bestFocusWindow(segs, now: now, calendar: cal) == 19)
+        #expect(StatsQueries.bestFocusWindow([seg(27, 19, 19.5)], now: now, calendar: cal) == nil, "under an hour of data")
+        let late = (20...27).map { seg($0, 22.5, 23.9) }
+        #expect(StatsQueries.bestFocusWindow(late, now: now, calendar: cal) == 22, "window ends by midnight")
+    }
+
+    @Test func hourRangeReads() {
+        #expect(StatsQueries.hourRange(19) == "7–9pm")
+        #expect(StatsQueries.hourRange(11) == "11am–1pm")
+        #expect(StatsQueries.hourRange(9) == "9–11am")
+        #expect(StatsQueries.hourRange(22) == "10pm–12am")
+    }
+}
+
+@Suite struct BrowserTitleKeyTests {
+    @Test func titleNamesTheSiteWhenThereIsNoAddress() {
+        #expect(Classifier.key(bundleId: "company.thebrowser.dia", url: nil, title: "Never Gonna Give You Up - YouTube") == "youtube.com")
+        #expect(Classifier.key(bundleId: "company.thebrowser.dia", url: nil, title: "Unit 4 Test | Quizlet") == "quizlet.com")
+        #expect(Classifier.key(bundleId: "company.thebrowser.dia", url: nil, title: "Some page") == "company.thebrowser.dia")
+        #expect(Classifier.key(bundleId: "company.thebrowser.dia", url: "https://github.com/x", title: "YouTube") == "github.com")
+        #expect(Classifier.key(bundleId: "com.apple.Notes", url: nil) == "com.apple.Notes")
+    }
+}

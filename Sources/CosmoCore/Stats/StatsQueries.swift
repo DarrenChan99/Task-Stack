@@ -91,4 +91,33 @@ public enum StatsQueries {
         return Activity(focusedMin: Int((total(.on) / 60).rounded()), driftedMin: Int((total(.off) / 60).rounded()),
                         longestFocusMin: Int((best / 60).rounded()), byCategory: cats)
     }
+
+    /// Start hour of the 2-hour window (ending by midnight) with the most on-task time over the last `days` days;
+    /// nil under an hour of focus in total. Feeds "You focus best 7–9pm; lock in then?".
+    public static func bestFocusWindow(_ segments: [ActivitySegment], now: Date, days: Int = 14,
+                                       calendar: Calendar = .current) -> Int? {
+        let from = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now))!
+        var perHour = [Double](repeating: 0, count: 24)
+        for s in segments where s.verdict == .on && s.end > from && s.start < now {
+            var t = max(s.start, from)
+            let end = min(s.end, now)
+            while t < end {
+                let next = calendar.dateInterval(of: .hour, for: t)!.end
+                perHour[calendar.component(.hour, from: t)] += min(next, end).timeIntervalSince(t)
+                t = next
+            }
+        }
+        let windows: [Double] = (0...22).map { perHour[$0] + perHour[$0 + 1] }
+        let best = windows.indices.max { windows[$0] < windows[$1] }!
+        return windows[best] >= 3600 ? best : nil
+    }
+
+    /// 19 → "7–9pm", 11 → "11am–1pm", 22 → "10pm–12am".
+    public static func hourRange(_ start: Int) -> String {
+        func h(_ x: Int) -> Int { x % 12 == 0 ? 12 : x % 12 }
+        func ap(_ x: Int) -> String { x % 24 < 12 ? "am" : "pm" }
+        let end = start + 2
+        let first = ap(start) == ap(end) ? "\(h(start))" : "\(h(start))" + ap(start)
+        return first + "–\(h(end))" + ap(end)
+    }
 }

@@ -16,6 +16,8 @@ final class ActivityMonitor {
     private var since = Date.now
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
+    /// Screen locked: nothing is activity until it unlocks.
+    private var locked = false
     /// Called with each finished stretch; the controller classifies and stores it.
     var onStretch: (Sample, Date, Date) -> Void = { _, _, _ in }
 
@@ -35,6 +37,15 @@ final class ActivityMonitor {
                 MainActor.assumeIsolated { self?.pause() }
             },
         ]
+        let dnc = DistributedNotificationCenter.default()
+        observers += [
+            dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pause(); self?.locked = true }
+            },
+            dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.locked = false; self?.sample() }
+            },
+        ]
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample() }
         }
@@ -46,11 +57,11 @@ final class ActivityMonitor {
         if let current { onStretch(current, since, now) }
         since = now
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        guard idle <= Self.idleCutoff else { current = nil; return }
+        guard idle <= Self.idleCutoff, !locked else { current = nil; return }
         // Cosmo's own panel or drift card isn't activity: the stretch before it keeps running (else the card
         // that just came up would read as "back on task" and close itself).
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() { return }
-        guard var next = Self.read() else { current = nil; return }
+        guard var next = Self.read(), next.bundleId != "com.apple.loginwindow" else { current = nil; return }
         if let current, current.bundleId == next.bundleId, current.title == next.title { next.url = current.url }
         current = next
         fetchURL(for: next)
@@ -101,10 +112,11 @@ final class ActivityMonitor {
     }
 
     nonisolated static let chromium = ["com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser",
-                           "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
+                           "company.thebrowser.dia", "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
     nonisolated static let browsers = Set(chromium + ["com.apple.Safari", "org.mozilla.firefox"])
 
-    /// Safari and Chromium browsers via AppleScript (Automation permission, asked per browser). Firefox: title only.
+    /// Safari and Chromium browsers via AppleScript (Automation permission, asked per browser). Firefox, and any browser
+    /// that doesn't answer: the window title names the site (Classifier.titleSites).
     nonisolated static func browserURL(bundleId: String) -> String? {
         let source: String
         if bundleId == "com.apple.Safari" {

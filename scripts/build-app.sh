@@ -33,5 +33,7 @@ cat > $app/Contents/Info.plist <<PLIST
   <key>NSSpeechRecognitionUsageDescription</key><string>Cosmo turns what you say into tasks on this Mac.</string>
 </dict></plist>
 PLIST
-codesign --force --sign - $app >/dev/null
+# Stable self-signed identity so rebuilds keep Accessibility/Calendar grants; ad-hoc only if the keychain refuses.
+if kc=$(scripts/signing-identity.sh) && codesign --force --keychain $kc --sign "Cosmo Dev" $app >/dev/null 2>&1; then :
+else echo "warning: ad-hoc signing (Cosmo Dev unavailable)" >&2; codesign --force --sign - $app >/dev/null; fi
 echo "$PWD/$app"

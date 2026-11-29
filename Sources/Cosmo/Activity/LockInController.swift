@@ -64,8 +64,9 @@ final class LockInController {
     private func log(_ s: ActivityMonitor.Sample, from: Date, to: Date) {
         refresh(now: to)
         guard to.timeIntervalSince(from) >= 1 else { return }
-        let key = Classifier.key(bundleId: s.bundleId, url: s.url)
-        let label = classifier.classify(key: key, title: s.title, cache: (try? store.classifications()) ?? [:], queue: isOn)
+        let key = Classifier.key(bundleId: s.bundleId, url: s.url, title: ActivityMonitor.browsers.contains(s.bundleId) ? s.title : nil)
+        // Unknowns queue always (not just in Lock in) so Stats sees them; the batch runs behind capture every 5 min.
+        let label = classifier.classify(key: key, title: s.title, cache: (try? store.classifications()) ?? [:])
         let seg = ActivitySegment(start: from, end: to, app: s.app, bundleId: s.bundleId, title: s.title, url: s.url,
                                   category: label?.category ?? "Other", verdict: label?.verdict ?? .neutral, lockIn: isOn)
         try? store.logActivity(seg)

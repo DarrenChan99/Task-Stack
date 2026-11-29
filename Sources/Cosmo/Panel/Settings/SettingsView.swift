@@ -23,6 +23,7 @@ struct SettingsView: View {
                 Spacer()
                 Button("Done") { model.showSettings = false }.buttonStyle(CosmoButtonStyle(height: 30, fontSize: 12))
             }
+            AccessibilityBanner()
             group("Capture") {
                 row("Hotkey") { KeyboardShortcuts.Recorder(for: .capture) }
                 row("Listen on open") { Toggle("", isOn: $listenOnOpen).toggleStyle(.switch).tint(Theme.green).labelsHidden() }

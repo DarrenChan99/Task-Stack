@@ -1,3 +1,4 @@
+import ApplicationServices
 import CosmoCore
 import SwiftUI
 
@@ -19,6 +20,7 @@ struct StatsView: View {
         let weekSegs = range == .week ? segs : ((try? model.store.segments(from: week.start, to: week.end)) ?? [])
         let streaks = StatsQueries.streaks(model.items, checks: model.checks, now: model.now)
         VStack(alignment: .leading, spacing: 12) {
+            AccessibilityBanner()
             Picker("Range", selection: $range) { ForEach(Range.allCases, id: \.self) { Text($0.rawValue) } }
                 .pickerStyle(.segmented).labelsHidden()
             HStack(spacing: 8) {
@@ -26,6 +28,7 @@ struct StatsView: View {
                 tile("Drifted", Fmt.duration(act.driftedMin), act.driftedMin > 0 ? Theme.red : Theme.text)
                 tile("Done", "\(done(in: interval))", Theme.text)
             }
+            FocusInsight(model: model)
             if let line = (try? model.store.setting("statsSummary")) ?? nil, !line.isEmpty {
                 HStack(spacing: 10) {
                     MascotView(state: .talk, scale: 2)
@@ -173,5 +176,53 @@ private struct FocusBars: View {
         guard !bar.stops.isEmpty else { return AnyShapeStyle(Color.white.opacity(0.15)) }
         return AnyShapeStyle(LinearGradient(stops: bar.stops.map { .init(color: $0.verdict == .on ? Theme.green : Theme.red, location: $0.at) },
                                             startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// Without Accessibility Cosmo can't read window titles, so Stats and Lock in go half-blind. Shown until granted.
+struct AccessibilityBanner: View {
+    var body: some View {
+        if !AXIsProcessTrusted() {
+            HStack(spacing: 10) {
+                Image(systemName: "eye.slash").foregroundStyle(Theme.amber)
+                Text("Cosmo can't see window titles, so Stats misses what you work on.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Allow") {
+                    _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                }
+                .buttonStyle(CosmoButtonStyle(height: 26, fontSize: 12))
+            }
+            .padding(10).background(Theme.amber.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.amber.opacity(0.35)))
+        }
+    }
+}
+
+/// "You focus best 7–9pm; lock in then?" from the last 14 days. One tap adds a daily Lock in schedule for that window.
+private struct FocusInsight: View {
+    @Bindable var model: AppModel
+    @State private var schedules: [LockInSchedule] = []
+
+    var body: some View {
+        let segs = (try? model.store.segments(from: model.now.addingTimeInterval(-14 * 86_400), to: model.now)) ?? []
+        Group {
+            if let h = StatsQueries.bestFocusWindow(segs, now: model.now),
+               !schedules.contains(where: { $0.startMin <= h * 60 && $0.endMin >= (h + 2) * 60 }) {
+                HStack(spacing: 10) {
+                    Text("You focus best \(StatsQueries.hourRange(h)); lock in then?")
+                        .font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Lock in then") {
+                        schedules.append(LockInSchedule(weekdays: "1234567", startMin: h * 60, endMin: (h + 2) * 60))
+                        try? model.store.replaceLockInSchedules(schedules)
+                        model.onLockInSettingsChanged()
+                    }
+                    .buttonStyle(CosmoButtonStyle(kind: .primary, height: 28, fontSize: 12))
+                }
+                .padding(12).card()
+            }
+        }
+        .onAppear { schedules = (try? model.store.lockInSchedules()) ?? [] }
     }
 }
