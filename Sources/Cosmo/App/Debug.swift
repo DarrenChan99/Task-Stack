@@ -2,7 +2,9 @@ import AppKit
 
 /// Debug launch arguments (`open build/Cosmo.app --args -fast YES`):
 /// -fast YES        nag timings in seconds instead of minutes
-/// -db PATH         use a scratch database instead of ~/Library/Application Support/Cosmo/cosmo.sqlite
+/// -db PATH         use a scratch database instead of ~/Library/Application Support/Cosmo/cosmo.sqlite (no sync)
+/// -syncFolder PATH  sync snapshots there instead of iCloud Drive/Cosmo (also turns sync on with -db)
+/// -syncMacId X     pretend to be another Mac (swap tests with two -db paths on one Mac)
 /// -settings YES    open the panel on Settings
 /// -icon N          force menu bar icon state 0…4 (checks every state renders)
 /// -seed YES        insert sample items

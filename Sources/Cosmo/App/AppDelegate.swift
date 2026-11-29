@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lockIn: LockInController!
     private var agents: AgentRunner!
     private var triageSoon: DispatchWorkItem?
+    private var sync: SyncController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -23,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let args = UserDefaults.standard
+        sync = SyncController(store: store, dbPath: args.string(forKey: "db"))
+        sync.start()      // before anything reads: a newer copy from the other Mac loads first
         model = AppModel(store: store)
         if UserDefaults.standard.bool(forKey: "seed") { model.seedSamples() }
         model.showSettings = UserDefaults.standard.bool(forKey: "settings")
@@ -113,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
         }
     }
+
+    func applicationWillTerminate(_ notification: Notification) { sync?.write() }
 
     /// Opening Cosmo again from Applications, Spotlight or Finder while it's running shows the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
