@@ -172,7 +172,9 @@ public final class CalendarTriage: @unchecked Sendable {
         }
         try store.db.write { db in
             if !plain.isEmpty {
-                try Item.filter(plain.contains(Column("calendarEventId")) && Column("completedAt") == nil && Column("deletedAt") == nil)
+                // Only imports the user never touched: an edited, focused or started one stays.
+                try Item.filter(plain.contains(Column("calendarEventId")) && Column("completedAt") == nil && Column("deletedAt") == nil
+                                && Column("notes") == "" && Column("scheduledStart") == nil && Column("isFocus") == false)
                     .updateAll(db, Column("deletedAt").set(to: now))
             }
             guard !imports.isEmpty else { return }

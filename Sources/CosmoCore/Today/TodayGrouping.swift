@@ -19,7 +19,7 @@ public struct TodayGroups: Equatable, Sendable {
 
     /// Minutes of undone work on today's list ("3h 10m of work left").
     public func workLeftMin(checkedHabits: Set<Int64>) -> Int {
-        (prep + focus + tasks).filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +)
+        (prep + focus + tasks).filter { $0.completedAt == nil && $0.kind != .deadline }.map(\.estimateMin).reduce(0, +)
             + habits.filter { !checkedHabits.contains($0.id ?? -1) }.map(\.estimateMin).reduce(0, +)
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 @testable import CosmoCore
 
@@ -15,7 +16,7 @@ import Testing
         var sat = Item(kind: .deadline, title: "SAT", estimateMin: 0, weight: 3)
         try a.insert(&sat)
         let t = Date(timeIntervalSince1970: 1_800_000_000)
-        try Snapshot.write(store: a, folder: sync, mac: "MacBook Air", macId: "A", now: t)
+        try Snapshot.write(store: a, folder: sync, mac: "MacBook Air", macId: "A", since: .distantPast, now: t)
 
         #expect(Snapshot.newer(folder: sync, macId: "A", since: .distantPast) == nil, "my own snapshot isn't news")
         #expect(Snapshot.newer(folder: sync, macId: "B", since: t) == nil, "not newer than what B already has")
@@ -30,6 +31,50 @@ import Testing
         try Snapshot.restore(into: b, folder: sync, backup: backup)
         #expect(try b.activeItems().map(\.title) == ["SAT"])
         #expect(try Store(path: backup.path).activeItems().map(\.title) == ["B only"], "local data kept aside first")
+    }
+
+    func storeWithItem(_ title: String) throws -> Store {
+        let s = try Store(path: nil)
+        var i = Item(kind: .task, title: title)
+        try s.insert(&i)
+        return s
+    }
+
+    @Test func writeRefusesToOverwriteTheOtherMacsNewerCopyOrAnEmptyDatabase() throws {
+        let sync = try tempDir()
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        try Snapshot.write(store: try storeWithItem("A's day"), folder: sync, mac: "A", macId: "A", since: .distantPast, now: t)
+        #expect(throws: Snapshot.Failure.behind) {
+            try Snapshot.write(store: try storeWithItem("B stale"), folder: sync, mac: "B", macId: "B", since: t.addingTimeInterval(-60),
+                               now: t.addingTimeInterval(3600))
+        }
+        #expect(throws: Snapshot.Failure.empty) {
+            try Snapshot.write(store: try Store(path: nil), folder: sync, mac: "B", macId: "B", since: t, now: t.addingTimeInterval(3600))
+        }
+        try Snapshot.write(store: try storeWithItem("B after seeing A"), folder: sync, mac: "B", macId: "B", since: t,
+                           now: t.addingTimeInterval(3600))
+        #expect(Snapshot.newer(folder: sync, macId: "A", since: t)?.mac == "B")
+    }
+
+    @Test func metaAheadOfItsDatabaseIsNotOfferedYet() throws {
+        let sync = try tempDir()
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        try Snapshot.write(store: try storeWithItem("x"), folder: sync, mac: "A", macId: "A", since: .distantPast, now: t)
+        // iCloud delivered A's next meta.json before its database
+        let later = Snapshot.Meta(mac: "A", macId: "A", at: t.addingTimeInterval(3600))
+        try JSONEncoder().encode(later).write(to: sync.appending(path: "meta.json"))
+        #expect(Snapshot.newer(folder: sync, macId: "B", since: t) == nil)
+    }
+
+    @Test func restoreTellsObserversSoTheUIReloads() async throws {
+        let sync = try tempDir()
+        try Snapshot.write(store: try storeWithItem("SAT"), folder: sync, mac: "A", macId: "A", since: .distantPast)
+        let b = try storeWithItem("B only")
+        let titles = ValueObservation.tracking { try Item.fetchAll($0).map(\.title) }.values(in: b.db)
+        var it = titles.makeAsyncIterator()
+        #expect(try await it.next() == ["B only"])
+        try Snapshot.restore(into: b, folder: sync, backup: try tempDir().appending(path: "keep.sqlite"))
+        #expect(try await it.next() == ["SAT"])
     }
 
     @Test func missingFolderOrMetaIsQuiet() throws {

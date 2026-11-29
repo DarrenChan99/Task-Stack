@@ -82,6 +82,20 @@ import Testing
         #expect(try store.activeItems().isEmpty && s.context.count == 2)
     }
 
+    @Test func editedImportsSurviveTurningRoutine() throws {
+        let store = try Store(path: nil)
+        try store.setCalendarVerdict(CalendarVerdict(key: "judging practice online", verdict: .task, source: .model))
+        let one = ev("Judging Practice (Online)")
+        _ = try CalendarTriage().sort([one], store: store, modelReady: true, now: now)
+        var item = try #require(try store.activeItems().first)
+        item.notes = "bring the rubric"
+        try store.save(item)
+        var two = [one, ev("Judging Practice (Online)", id: "p2", inDays: 3)]
+        for i in two.indices { two[i].occurrences = 2 }
+        _ = try CalendarTriage().sort(two, store: store, modelReady: true, now: now)
+        #expect(try store.activeItems().map(\.notes) == ["bring the rubric"], "the user touched it: keep")
+    }
+
     @Test func modelBatchStoresLowConfidenceAsAskAndImports() async throws {
         let store = try Store(path: nil)
         let triage = CalendarTriage()

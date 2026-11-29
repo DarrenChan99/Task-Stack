@@ -95,6 +95,9 @@ public enum Planner {
         var report = Report()
         let today = calendar.startOfDay(for: now)
         let items = (try? store.activeItems()) ?? []
+        // Any open block from an earlier day goes, picked again today or not (deadline day, stopped, out of the top 3).
+        try? store.softDelete(items.filter { $0.prepParentId != nil && $0.completedAt == nil && ($0.dueAt ?? now) < today }
+            .compactMap(\.id), at: now)
         for b in fit(pick(items, now: now, calendar: calendar), freeMin: freeMin) {
             let past = (try? store.prepBlocks(b.parent.id!)) ?? []
             if past.contains(where: { $0.dueAt.map { calendar.isDate($0, inSameDayAs: today) } == true }) { continue }
@@ -116,9 +119,10 @@ public enum Planner {
                 let h = try await ModelJSON.decode(Hints.self) {
                     try await generate(system, prompt(b, minutes: b.minutes, earlier: earlier), false, 200)
                 }
-                block.notes = h.hints.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
+                let notes = h.hints.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
                     .filter { !$0.isEmpty }.prefix(3).joined(separator: "\n")
-                try store.save(block)
+                // Notes only: the block is already on Today, and the user may have skipped or started it meanwhile.
+                try store.setNotes(block.id!, notes)
             } catch {
                 report.errors.append("hints \(b.parent.title): \(error)")
             }

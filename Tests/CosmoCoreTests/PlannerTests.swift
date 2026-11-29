@@ -87,6 +87,30 @@ import Testing
         #expect(prompts.all.last!.contains("Timed math section 3"))
     }
 
+    @Test func hintSaveDoesNotUndoASkipMadeWhileTheModelThinks() async throws {
+        let s = try Store(path: nil)
+        var sat = Item(kind: .deadline, title: "SAT", estimateMin: 0, dueAt: inDays(6), weight: 3)
+        try s.insert(&sat)
+        let gen: Nightly.Generate = { _, _, _, _ in
+            let ids = try s.activeItems().filter { $0.prepParentId != nil }.compactMap(\.id)
+            try s.softDelete(ids, at: .now)                                      // user hits "skip today" meanwhile
+            return #"{"hints":["a","b"]}"#
+        }
+        _ = await Planner.plan(store: s, now: now, calendar: cal, freeMin: nil, generate: gen)
+        #expect(try s.activeItems().filter { $0.prepParentId != nil }.isEmpty)
+    }
+
+    @Test func leftoverBlocksGoEvenWhenTheParentIsNotPickedToday() async throws {
+        let s = try Store(path: nil)
+        var sat = Item(kind: .deadline, title: "SAT", estimateMin: 0, dueAt: inDays(0, 8), weight: 3)   // today: no block
+        try s.insert(&sat)
+        var old = Item(kind: .task, title: "SAT prep · tomorrow", estimateMin: 120, dueAt: inDays(-1, 23))
+        old.prepParentId = sat.id
+        try s.insert(&old)
+        _ = await Planner.plan(store: s, now: now, calendar: cal, freeMin: nil) { _, _, _, _ in #"{"hints":["a"]}"# }
+        #expect(try s.activeItems().filter { $0.prepParentId != nil }.isEmpty)
+    }
+
     @Test func badHintsStillMakeTheBlock() async throws {
         let s = try Store(path: nil)
         var quiz = Item(kind: .deadline, title: "Physics quiz", estimateMin: 0, dueAt: inDays(2), weight: 1)

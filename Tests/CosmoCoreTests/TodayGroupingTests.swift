@@ -105,6 +105,12 @@ import Testing
         #expect(g.workLeftMin(checkedHabits: []) == 30, "open prep counts as work left")
     }
 
+    @Test func deadlinesAddNoWorkLeft() {
+        var d = item(1, .deadline, due: at(20, 17), weight: 1); d.estimateMin = 60   // v5-converted import kept its estimate
+        let g = TodayGrouping.group([d, item(2, .task, due: at(20, 18))], now: now, calendar: cal)
+        #expect(g.workLeftMin(checkedHabits: []) == 15)
+    }
+
     @Test func countdownReadsInDays() {
         #expect(TodayGrouping.countdown(at(20, 23), now: now, calendar: cal) == "TODAY")
         #expect(TodayGrouping.countdown(at(21, 8), now: now, calendar: cal) == "tomorrow")

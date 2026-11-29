@@ -50,11 +50,10 @@ public enum Nightly {
                 let est = try await ModelJSON.decode(Estimates.self) { try await generate(estimateSystem, prompt, false, 600) }
                 let byId = Dictionary(open.map { ($0.id!, $0) }, uniquingKeysWith: { a, _ in a })
                 for e in est.results {
-                    guard var item = byId[e.id] else { continue }
+                    guard byId[e.id] != nil else { continue }
                     let m = min(max(e.estimateMin, 5), 240)
-                    item.estimateMin = m
-                    item.estimateSource = .ai
-                    try store.save(item)
+                    // Two columns only: `items` was read before the model calls, so a full save could undo a completion.
+                    try store.setAIEstimate(e.id, m)
                     report.reestimated += 1
                 }
             } catch {

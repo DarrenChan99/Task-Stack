@@ -171,6 +171,19 @@ public final class Store: Sendable {
         try db.write { try $0.execute(sql: "UPDATE item SET completedAt = NULL WHERE id = ?", arguments: [id]) }
     }
 
+    /// Planner hints: only the notes column, so a skip or Start made meanwhile isn't undone.
+    public func setNotes(_ id: Int64, _ notes: String) throws {
+        try db.write { _ = try Item.filter(key: id).updateAll($0, Column("notes").set(to: notes)) }
+    }
+
+    /// Re-estimate: only while the estimate is still the default, and only those two columns.
+    public func setAIEstimate(_ id: Int64, _ minutes: Int) throws {
+        try db.write {
+            _ = try Item.filter(key: id).filter(Column("estimateSource") == EstimateSource.default.rawValue)
+                .updateAll($0, Column("estimateMin").set(to: minutes), Column("estimateSource").set(to: EstimateSource.ai.rawValue))
+        }
+    }
+
     public func softDelete(_ ids: [Int64], at: Date) throws {
         try db.write { db in
             _ = try Item.filter(keys: ids).updateAll(db, Column("deletedAt").set(to: at), Column("nagLevel").set(to: 0),

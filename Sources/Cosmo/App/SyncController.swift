@@ -13,6 +13,8 @@ final class SyncController {
     private var checked = false
     private var changesAtSync = -1
     private var timer: Timer?
+    /// The other Mac runs a newer Cosmo: don't write until this one is updated (its data would go backwards).
+    private var blocked = false
 
     init(store: Store, dbPath: String?) {
         self.store = store
@@ -61,23 +63,33 @@ final class SyncController {
         alert.addButton(withTitle: "Load")
         alert.addButton(withTitle: "Not now")
         NSApp.activate()
-        since = m.at
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn else { since = m.at; return }
         do {
             try Snapshot.restore(into: store, folder: folder, backup: backup)
+            since = m.at
             changesAtSync = changes
+        } catch Snapshot.Failure.newerSchema {
+            blocked = true
+            let a = NSAlert()
+            a.messageText = "\(m.mac) has a newer Cosmo"
+            a.informativeText = "Update Cosmo on this Mac to load that data. Until then this Mac won't sync, so nothing is overwritten."
+            a.runModal()
         } catch {
-            NSAlert(error: error).runModal()
+            NSAlert(error: error).runModal()      // half-synced copy etc.: asked again next check
         }
     }
 
     func write() {
-        guard let folder, checked, changes != changesAtSync else { return }
+        guard let folder, checked, !blocked, changes != changesAtSync else { return }
         do {
             let now = Date.now
-            try Snapshot.write(store: store, folder: folder, mac: Host.current().localizedName ?? "Mac", macId: macId, now: now)
+            try Snapshot.write(store: store, folder: folder, mac: Host.current().localizedName ?? "Mac", macId: macId,
+                               since: since, now: now)
             since = now
             changesAtSync = changes
+        } catch Snapshot.Failure.behind {
+            check()                               // the other Mac saved meanwhile: offer theirs, never overwrite it
+        } catch Snapshot.Failure.empty {
         } catch {
             NSLog("Cosmo snapshot failed: \(error)")
         }
