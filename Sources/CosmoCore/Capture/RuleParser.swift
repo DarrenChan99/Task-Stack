@@ -8,9 +8,16 @@ public struct ParsedCapture: Codable, Equatable, Sendable {
     public var estimateMin: Int
     public var isFocus: Bool
     public var habitRule: String?
+    /// Item.weight: 0 none … 3 huge.
+    public var weight = 0
+    public var context: String?
+    public var estimateSource = EstimateSource.default
 
     public var item: Item {
-        Item(kind: kind, title: title, notes: notes, isFocus: isFocus, estimateMin: estimateMin, dueAt: dueAt, habitRule: habitRule)
+        var i = Item(kind: kind, title: title, notes: notes, isFocus: isFocus, estimateMin: estimateMin, dueAt: dueAt,
+                     habitRule: habitRule, weight: weight, estimateSource: estimateSource)
+        i.context = context
+        return i
     }
 
     /// Tags under the capture pill: kind, date, estimate.
@@ -76,12 +83,21 @@ public enum RuleParser {
         if text.hasPrefix(" !") { isFocus = true; text.remove(at: text.index(after: text.startIndex)) }
         if take(#"\bfocus\b"#, from: &text) != nil { isFocus = true }
         if take(#"^\s*(remind\s+me\s+(to\s+)?|reminder\s*:?\s*)"#, from: &text) != nil { kind = .reminder }
+        var weight = 0
+        if take(#"[,;]?\s*\b(this\s+is\s+|it'?s\s+|its\s+)?(huge|massive|super\s+important|really\s+important)\b"#, from: &text) != nil {
+            weight = 3
+        } else if take(#"[,;]?\s*\b(this\s+is\s+|it'?s\s+|its\s+)?(big|important|major)\b(?!\s+[a-z])"#, from: &text) != nil {
+            weight = 2
+        }
 
         if let rule = takeHabit(from: &text) {
             kind = .habit
             habitRule = rule.string
         } else {
+            // NSDataDetector reads "SAT Dec 5" as Saturday Dec 5 and eats the title. ponytail: SAT/ACT only.
+            text = text.replacingOccurrences(of: #"\b(SAT|ACT)\b"#, with: "$1_exam", options: .regularExpression)
             dueAt = takeDate(from: &text, now: now, calendar: calendar)
+            text = text.replacingOccurrences(of: #"\b(SAT|ACT)_exam\b"#, with: "$1", options: .regularExpression)
         }
 
         // ponytail: keyword list; the LLM labels events properly.
@@ -94,12 +110,22 @@ public enum RuleParser {
         if let m = take(#"\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h)\b"#, from: &text), let n = Double(m[1]) {
             estimate = Int((m[2].hasPrefix("h") ? n * 60 : n).rounded())
         }
-        let estimateMin = estimate ?? (kind == .reminder ? 0 : kind == .event ? defaultEventMinutes : defaultTaskEstimate)
-        if estimateMin >= 60 && kind != .event { isFocus = true }
+        var estimateMin = estimate ?? (kind == .reminder ? 0 : kind == .event ? defaultEventMinutes : defaultTaskEstimate)
 
         let parsedTitle = title(from: text)
-        return ParsedCapture(kind: kind, title: parsedTitle.isEmpty ? title(from: raw) : parsedTitle, notes: raw, dueAt: dueAt,
-                             estimateMin: estimateMin, isFocus: isFocus, habitRule: habitRule)
+        let finalTitle = parsedTitle.isEmpty ? title(from: raw) : parsedTitle
+        // A dated test/quiz, or a dated thing the user called big: a deadline (its prep blocks carry the work).
+        if kind == .task, dueAt != nil, weight >= Item.keyWeight || CalendarTriage.isDeadlineTitle(finalTitle) {
+            kind = .deadline
+            weight = max(weight, 1)
+            if estimate == nil { estimateMin = 0 }
+        }
+        if estimateMin >= 60 && kind != .event && kind != .deadline { isFocus = true }
+        var p = ParsedCapture(kind: kind, title: finalTitle, notes: raw, dueAt: dueAt,
+                              estimateMin: estimateMin, isFocus: isFocus, habitRule: habitRule)
+        p.weight = weight
+        p.estimateSource = estimate == nil ? .default : .user
+        return p
     }
 
     // MARK: habits

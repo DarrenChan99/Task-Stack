@@ -12,9 +12,13 @@ public struct CalendarVerdict: Codable, Sendable, Equatable, FetchableRecord, Pe
     public var source: Source
     public var confidence: Double
     public var updatedAt: Date
+    /// Item.weight for a deadline; nil = unknown (the model was unsure, or nobody said), so the check-in asks.
+    public var weight: Int?
 
-    public init(key: String, verdict: CalendarKind, source: Source, confidence: Double = 1, updatedAt: Date = .now) {
+    public init(key: String, verdict: CalendarKind, source: Source, confidence: Double = 1, updatedAt: Date = .now,
+                weight: Int? = nil) {
         self.key = key
+        self.weight = weight
         self.verdict = verdict
         self.source = source
         self.confidence = confidence
@@ -58,13 +62,19 @@ public final class CalendarTriage: @unchecked Sendable {
             .joined(separator: " ")
     }
 
-    private static let deadlineWords = ["due", "deadline", "submit", "exam", "apply", "application", "pay", "renew", "turn in",
-                                        "test", "quiz", "midterm", "final", "finals", "leq"]
+    /// Things you sit or hand in: a deadline at any length, before the attendee check (a class quiz has 30 attendees).
+    private static let strongWords = ["test", "quiz", "midterm", "final", "finals", "exam", "leq", "application", "deadline"]
+    /// Weaker: only a deadline when all-day or zero-length ("Pay rent" at 3pm for an hour is a work block).
+    private static let weakWords = ["due", "submit", "apply", "pay", "renew", "turn in"]
+    /// "Study for chem test" is work toward the test, not the test.
+    private static let workWords = ["study", "studying", "prep", "review", "practice", "practise", "work", "finish", "write", "cram"]
+
+    private static func words(_ title: String) -> Set<String> { Set(title.lowercased().split { !$0.isLetter }.map(String.init)) }
 
     /// "Driving Test", "APUSH Quiz: Ch 19", "Final: APUSH", "RSI DEADLINE": a thing you sit or hand in.
     public static func isDeadlineTitle(_ title: String) -> Bool {
-        let words = Set(title.lowercased().split { !$0.isLetter }.map(String.init))
-        return deadlineWords.contains { $0.contains(" ") ? title.lowercased().contains($0) : words.contains($0) }
+        let w = words(title)
+        return !w.isDisjoint(with: strongWords) && w.isDisjoint(with: workWords)
     }
 
     /// Cheap, certain cases only; anything else goes to the cache or the model.
@@ -73,9 +83,10 @@ public final class CalendarTriage: @unchecked Sendable {
         if e.calendarType == "birthday" || e.calendarType == "subscription" || cal.contains("holiday") || cal.contains("birthday") {
             return .event
         }
-        if e.attendees > 0 || e.hasURL { return .event }
+        if isDeadlineTitle(e.title) { return .deadline }
+        if e.isRoutine || e.attendees > 0 || e.hasURL { return .event }
         let t = " \(e.title.lowercased()) "
-        if e.isAllDay || e.end <= e.start, deadlineWords.contains(where: { t.contains(" \($0) ") || t.contains(" \($0):") }) {
+        if e.isAllDay || e.end <= e.start, weakWords.contains(where: { t.contains(" \($0) ") || t.contains(" \($0):") }) {
             return .deadline
         }
         return nil
@@ -87,16 +98,20 @@ public final class CalendarTriage: @unchecked Sendable {
 
     public init() {}
 
-    /// Verdict for `e`, or nil (queued for the model) when nothing knows it yet.
+    /// Verdict for `e`, or nil (queued for the model) when nothing knows it yet. Order: the user's answer → rules →
+    /// the model's cached answer. A rule deadline with no cached answer is still queued, for its weight.
     public func verdict(_ e: CalendarEvent, cache: [String: CalendarVerdict], enqueue: Bool = true) -> CalendarKind? {
         let k = Self.key(e.title)
-        if let c = cache[k] { return c.verdict }     // user answers and model answers; rules never reach the cache
-        if let r = Self.rule(e) { return r }
-        guard enqueue, !k.isEmpty else { return nil }
-        lock.withLock {
-            if asked.insert(k).inserted { queue[k] = e }
+        if let c = cache[k], c.source == .user { return c.verdict }
+        let r = Self.rule(e)
+        if r == .event { return r }
+        if let c = cache[k] { return r ?? c.verdict }
+        if enqueue, !k.isEmpty {
+            lock.withLock {
+                if asked.insert(k).inserted { queue[k] = e }
+            }
         }
-        return nil
+        return r
     }
 
     public var pending: [String: CalendarEvent] { lock.withLock { queue } }
@@ -118,11 +133,14 @@ public final class CalendarTriage: @unchecked Sendable {
         public var context: [CalendarEvent] = []
         /// Events waiting for the user (one per key).
         public var ask: [CalendarEvent] = []
+        /// Deadlines whose weight nobody knows yet: "Is *Driving Test* a big deal?" (one per key).
+        public var weigh: [CalendarEvent] = []
         public var imported = 0
     }
 
-    /// Classify every event; upsert deadlines/tasks (today onward) as task Items keyed by `calendarEventId`.
-    /// A moved event moves its Item; a deleted event leaves the Item alone (it's yours now).
+    /// Classify every event; upsert deadlines/tasks (today onward) as Items keyed by `calendarEventId`.
+    /// A moved event moves its Item; a deleted event leaves the Item alone (it's yours now). An open import whose event
+    /// now reads as a plain event (routine, or re-sorted) is removed.
     /// ponytail: never auto-deletes; add sync-delete if stale calendar items pile up.
     /// `modelReady == false` sends unknowns straight to `ask`, since no model will answer them.
     public func sort(_ events: [CalendarEvent], store: Store, modelReady: Bool, now: Date = .now,
@@ -131,37 +149,51 @@ public final class CalendarTriage: @unchecked Sendable {
         let captured = try store.capturedEventIds()
         let today = calendar.startOfDay(for: now)
         var out = Sorted()
-        var askKeys: Set<String> = []
+        var askKeys: Set<String> = [], weighKeys: Set<String> = []
         var imports: [(CalendarEvent, CalendarKind)] = []
+        var plain: [String] = []
         for e in events {
             let v = captured.contains(e.id) || captured.contains(e.id.split(separator: "@").first.map(String.init) ?? "")
                 ? .event : verdict(e, cache: cache, enqueue: modelReady)
             switch v {
             case .deadline?, .task?: if e.end >= today { imports.append((e, v!)) }
-            case .event?: out.context.append(e)
+            case .event?:
+                out.context.append(e)
+                plain.append(e.id)
             case nil where modelReady: out.context.append(e)        // the model answers soon
             case .ask?, nil:
                 out.context.append(e)
                 if e.end >= today, askKeys.insert(Self.key(e.title)).inserted { out.ask.append(e) }
             }
         }
-        guard !imports.isEmpty else { return out }
+        for (e, kind) in imports where kind == .deadline {
+            let k = Self.key(e.title)
+            if cache[k]?.weight == nil, cache[k] != nil || !modelReady, weighKeys.insert(k).inserted { out.weigh.append(e) }
+        }
         try store.db.write { db in
+            if !plain.isEmpty {
+                try Item.filter(plain.contains(Column("calendarEventId")) && Column("completedAt") == nil && Column("deletedAt") == nil)
+                    .updateAll(db, Column("deletedAt").set(to: now))
+            }
+            guard !imports.isEmpty else { return }
             let ids = imports.map(\.0.id)
             let existing = Dictionary(try Item.filter(ids.contains(Column("calendarEventId"))).fetchAll(db)
                 .map { ($0.calendarEventId!, $0) }, uniquingKeysWith: { a, _ in a })
             for (e, kind) in imports {
-                let due = kind == .task ? e.start : (e.isAllDay ? e.end.addingTimeInterval(-60) : e.end)
+                let due = e.isAllDay ? e.end.addingTimeInterval(-60) : e.start
+                let weight = kind == .deadline ? cache[Self.key(e.title)]?.weight ?? 1 : 0
                 if var item = existing[e.id] {
-                    guard item.completedAt == nil, item.deletedAt == nil, item.dueAt != due else { continue }
+                    guard item.completedAt == nil, item.deletedAt == nil else { continue }
+                    let before = item
                     item.dueAt = due
-                    try item.update(db)
+                    if kind == .deadline { item.kind = .deadline; item.weight = weight }
+                    if item != before { try item.update(db) }
                 } else {
                     let minutes = Int(e.end.timeIntervalSince(e.start) / 60)
-                    var item = Item(kind: .task, title: e.title,
-                                    estimateMin: kind == .task && !e.isAllDay && minutes > 0 ? min(max(minutes, 15), 240)
-                                        : RuleParser.defaultTaskEstimate,
-                                    dueAt: due, createdAt: now)
+                    let timed = kind == .task && !e.isAllDay && minutes > 0
+                    var item = Item(kind: kind == .deadline ? .deadline : .task, title: e.title,
+                                    estimateMin: timed ? min(max(minutes, 15), 240) : kind == .deadline ? 0 : RuleParser.defaultTaskEstimate,
+                                    dueAt: due, createdAt: now, weight: weight, estimateSource: timed ? .user : .default)
                     item.calendarEventId = e.id
                     try item.insert(db)
                     out.imported += 1
@@ -173,7 +205,7 @@ public final class CalendarTriage: @unchecked Sendable {
 
     // MARK: batch (AgentJob.calendar)
 
-    struct Answer: Decodable { var key: String; var verdict: CalendarKind; var confidence: Double? }
+    struct Answer: Decodable { var key: String; var verdict: CalendarKind; var weight: Int?; var confidence: Double? }
     struct Answers: Decodable { var results: [Answer] }
 
     static let system = """
@@ -182,14 +214,18 @@ public final class CalendarTriage: @unchecked Sendable {
         task = a block they put on the calendar to do work themselves (study, write, finish, practice for);
         event = something they attend or that just happens (meeting, class, appointment, social plan, trip, sport, holiday);
         ask = genuinely unclear.
-        Reply with JSON only: {"results":[{"key":"...","verdict":"deadline|task|event|ask","confidence":0.0}]}
-        One result per input key, same keys. confidence is 0 to 1.
+        weight = how much it matters to a busy high-school student: 0 routine or no big deal (anything that repeats, \
+        class, practice, lunch); 1 normal (homework due, a quiz); 2 big (unit test, driving test, important appointment, \
+        competition); 3 huge (final exam, SAT/ACT, AP exam, college or program application deadline). One-off beats repeating.
+        Reply with JSON only: {"results":[{"key":"...","verdict":"deadline|task|event|ask","weight":0,"confidence":0.0}]}
+        One result per input key, same keys. confidence (0 to 1) covers both the verdict and the weight.
         """
 
     static func describe(_ e: CalendarEvent) -> String {
         let minutes = Int(e.end.timeIntervalSince(e.start) / 60)
         let length = e.isAllDay ? "all-day" : minutes <= 0 ? "no length" : "\(minutes) min"
-        return "title: \(e.title.prefix(80)) | \(length)\(e.calendarTitle.isEmpty ? "" : " | calendar: \(e.calendarTitle)")"
+        let repeats = e.recurring ? " | repeats" : e.occurrences > 1 ? " | \(e.occurrences)× in 6 weeks" : " | one-off"
+        return "title: \(e.title.prefix(80)) | \(length)\(repeats)\(e.calendarTitle.isEmpty ? "" : " | calendar: \(e.calendarTitle)")"
     }
 
     /// One model call for up to `maxBatch` queued keys. Under `threshold` is stored as `ask`. A failed batch requeues.
@@ -209,8 +245,10 @@ public final class CalendarTriage: @unchecked Sendable {
         var n = 0
         for a in answers.results where batch[a.key] != nil {
             let conf = a.confidence ?? 0
-            try store.setCalendarVerdict(CalendarVerdict(key: a.key, verdict: conf < Self.threshold ? .ask : a.verdict,
-                                                         source: .model, confidence: conf, updatedAt: now))
+            let sure = conf >= Self.threshold
+            try store.setCalendarVerdict(CalendarVerdict(key: a.key, verdict: sure ? a.verdict : .ask, source: .model,
+                                                         confidence: conf, updatedAt: now,
+                                                         weight: sure ? a.weight.map { min(max($0, 0), 3) } : nil))
             n += 1
         }
         return n

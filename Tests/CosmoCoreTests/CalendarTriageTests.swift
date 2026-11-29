@@ -27,13 +27,68 @@ import Testing
         #expect(CalendarTriage.rule(ev("Pay rent", hours: 1)) == nil)        // a timed block isn't obviously a deadline
     }
 
+    @Test func importanceRules() {
+        #expect(CalendarTriage.rule(ev("Driving Test")) == .deadline)                       // timed, still a deadline
+        #expect(CalendarTriage.rule(ev("APUSH Quiz: Ch 19-20", attendees: 30)) == .deadline) // before the attendee check
+        #expect(CalendarTriage.rule(ev("Final: AP Lang", hours: 2)) == .deadline)
+        #expect(CalendarTriage.rule(ev("Study for chem test", hours: 1.5)) == nil)          // a work block, not the test
+        var school = ev("School", hours: 7); school.recurring = true
+        #expect(CalendarTriage.rule(school) == .event)
+        var practice = ev("Judging Practice (Online)"); practice.occurrences = 2
+        #expect(CalendarTriage.rule(practice) == .event)
+    }
+
+    @Test func ruleBeatsCachedModelVerdictButNotTheUser() throws {
+        let t = CalendarTriage()
+        let quiz = ev("APUSH Quiz: Ch 19-20")
+        let model = ["apush quiz ch": CalendarVerdict(key: "apush quiz ch", verdict: .task, source: .model)]
+        #expect(t.verdict(quiz, cache: model, enqueue: false) == .deadline)
+        let user = ["apush quiz ch": CalendarVerdict(key: "apush quiz ch", verdict: .event, source: .user)]
+        #expect(t.verdict(quiz, cache: user, enqueue: false) == .event)
+    }
+
+    @Test func deadlinesGetModelWeightAndUnsureOnesAsk() async throws {
+        let store = try Store(path: nil)
+        let triage = CalendarTriage()
+        let events = [ev("Driving Test"), ev("APUSH Quiz: Ch 19-20", hours: 1.5)]
+        var s = try triage.sort(events, store: store, modelReady: true, now: now)
+        #expect(s.imported == 2 && s.weigh.isEmpty)                          // weights pending with the model
+        #expect(Set(triage.pending.keys) == ["driving test", "apush quiz ch"])
+        try await triage.runBatch(store: store, now: now) { system, _ in
+            #expect(system.contains("weight"))
+            return #"{"results":[{"key":"driving test","verdict":"deadline","weight":3,"confidence":0.9},{"key":"apush quiz ch","verdict":"task","weight":2,"confidence":0.5}]}"#
+        }
+        s = try triage.sort(events, store: store, modelReady: true, now: now)
+        let items = try store.activeItems()
+        #expect(items.map(\.kind) == [.deadline, .deadline])                // the quiz stays a deadline by rule
+        #expect(items.map(\.weight) == [3, 1])                              // unsure weight → normal until answered
+        #expect(items[0].dueAt == events[0].start)                           // a test you sit: due when it starts
+        #expect(s.weigh.map(\.title) == ["APUSH Quiz: Ch 19-20"])
+        try store.setCalendarVerdict(CalendarVerdict(key: "apush quiz ch", verdict: .deadline, source: .user, weight: 2))
+        s = try triage.sort(events, store: store, modelReady: true, now: now)
+        #expect(s.weigh.isEmpty)
+        #expect(try store.activeItems().map(\.weight) == [3, 2])
+    }
+
+    @Test func importsThatTurnOutRoutineAreRemoved() throws {
+        let store = try Store(path: nil)
+        try store.setCalendarVerdict(CalendarVerdict(key: "judging practice online", verdict: .task, source: .model))
+        let one = ev("Judging Practice (Online)")
+        _ = try CalendarTriage().sort([one], store: store, modelReady: true, now: now)
+        #expect(try store.activeItems().count == 1)
+        var two = [one, ev("Judging Practice (Online)", id: "p2", inDays: 3)]
+        for i in two.indices { two[i].occurrences = 2 }
+        let s = try CalendarTriage().sort(two, store: store, modelReady: true, now: now)
+        #expect(try store.activeItems().isEmpty && s.context.count == 2)
+    }
+
     @Test func modelBatchStoresLowConfidenceAsAskAndImports() async throws {
         let store = try Store(path: nil)
         let triage = CalendarTriage()
         let events = [ev("Essay due", allDay: true), ev("Team sync", attendees: 2), ev("Ops"), ev("Write lab report", hours: 2)]
         var s = try triage.sort(events, store: store, modelReady: true, now: now)
-        #expect(s.imported == 1 && s.ask.isEmpty)                            // "Essay due" by rule; two queued
-        #expect(Set(triage.pending.keys) == ["ops", "write lab report"])
+        #expect(s.imported == 1 && s.ask.isEmpty)                            // "Essay due" by rule; three queued (its weight)
+        #expect(Set(triage.pending.keys) == ["essay due", "ops", "write lab report"])
         let n = try await triage.runBatch(store: store, now: now) { _, _ in
             #"{"results":[{"key":"ops","verdict":"task","confidence":0.4},{"key":"write lab report","verdict":"task","confidence":0.9}]}"#
         }

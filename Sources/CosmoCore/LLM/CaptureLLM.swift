@@ -4,7 +4,7 @@ import FoundationModels
 /// On-device capture parser (Apple Foundation Models). The model splits and labels; dates stay with RuleParser,
 /// because small models are bad at date math. The OS owns the weights, so Cosmo holds nothing between calls.
 public enum CaptureLLM {
-    public enum Kind: String, Sendable, CaseIterable, Codable { case task, habit, reminder, event }
+    public enum Kind: String, Sendable, CaseIterable, Codable { case task, habit, reminder, event, deadline }
     public typealias Generator = @Sendable (String) async throws -> [Item]
 
     public struct Item: Equatable, Sendable, Codable {
@@ -13,8 +13,14 @@ public enum CaptureLLM {
         public var whenPhrase: String
         public var estimateMin: Int
         public var isFocus: Bool
+        /// 0 none … 3 huge, only from what the user said ("this is huge"). Qwen path only.
+        public var weight: Int
+        /// The user's own words about it ("weak at math"), else "".
+        public var context: String
 
-        public init(kind: Kind, title: String, whenPhrase: String, estimateMin: Int, isFocus: Bool) {
+        public init(kind: Kind, title: String, whenPhrase: String, estimateMin: Int, isFocus: Bool, weight: Int = 0, context: String = "") {
+            self.weight = weight
+            self.context = context
             self.kind = kind
             self.title = title
             self.whenPhrase = whenPhrase
@@ -24,13 +30,15 @@ public enum CaptureLLM {
 
         /// Lenient for the Qwen path: only title is required; unknown kinds become tasks.
         public init(from decoder: any Decoder) throws {
-            enum K: String, CodingKey { case kind, title, whenPhrase, estimateMin, isFocus }
+            enum K: String, CodingKey { case kind, title, whenPhrase, estimateMin, isFocus, weight, context }
             let c = try decoder.container(keyedBy: K.self)
             kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .task
             title = try c.decode(String.self, forKey: .title)
             whenPhrase = (try? c.decodeIfPresent(String.self, forKey: .whenPhrase)) ?? ""
             estimateMin = (try? c.decodeIfPresent(Int.self, forKey: .estimateMin)) ?? 0
             isFocus = (try? c.decodeIfPresent(Bool.self, forKey: .isFocus)) ?? false
+            weight = min(max((try? c.decodeIfPresent(Int.self, forKey: .weight)) ?? 0, 0), 3)
+            context = (try? c.decodeIfPresent(String.self, forKey: .context)) ?? ""
         }
     }
 
@@ -38,7 +46,7 @@ public enum CaptureLLM {
     /// ponytail: switch Item to @Generable/@Guide once full Xcode 26 is installed.
     static var schema: GenerationSchema {
         let item = DynamicGenerationSchema(name: "Item", properties: [
-            .init(name: "kind", description: "task = something to do; habit = repeats (every day, daily, every monday, every night); reminder = 'remind me' or a quick nudge at a time; event = happens at a set time with other people or at a place (meeting, call, appointment, class, lunch, dentist)",
+            .init(name: "kind", description: "deadline = a test, exam, quiz or due date the user sits or hands in on a day; task = something to do; habit = repeats (every day, daily, every monday, every night); reminder = 'remind me' or a quick nudge at a time; event = happens at a set time with other people or at a place (meeting, call, appointment, class, lunch, dentist)",
                   schema: .init(name: "Kind", anyOf: Kind.allCases.map(\.rawValue))),
             .init(name: "title", description: "Short title, 1–6 words, without any date, time, duration or repeat words",
                   schema: .init(type: String.self)),
@@ -115,9 +123,14 @@ public enum CaptureLLM {
 
     static let qwenSystem = instructions + """
 
-        Reply with JSON only, no prose: {"items":[{"kind":"task|habit|reminder|event","title":"...","whenPhrase":"...","estimateMin":0,"isFocus":false}]}
+        Reply with JSON only, no prose: {"items":[{"kind":"task|habit|reminder|event|deadline","title":"...","whenPhrase":"...","estimateMin":0,"isFocus":false,"weight":0,"context":""}]}
         kind: task = something to do; habit = repeats; reminder = "remind me" or a nudge at a time; \
-        event = set time with people or at a place (meeting, call, appointment, class, lunch, dentist).
+        event = set time with people or at a place (meeting, call, appointment, class, lunch, dentist); \
+        deadline = a test, exam, quiz, SAT/ACT or application deadline they sit or face on a day. \
+        Work they do before a due date ("submit the form by friday", "finish essay by thursday") is a task.
+        weight: how much the user said it matters: 0 not said; 1 normal; 2 big or important; 3 huge. \
+        context: their own words about how they feel or where they're weak ("weak at math"), else "".
+        Example: "SAT Dec 5, this is huge, I'm weak at math" → deadline "SAT" whenPhrase "Dec 5" weight 3 context "weak at math".
         title: 1–6 words, no date/time/duration/repeat words. whenPhrase: date/time/repeat words exactly as said, else "".
         estimateMin: minutes only if the user said so (an hour = 60), else 0. isFocus: true only if urgent/important.
         """
@@ -171,8 +184,8 @@ public enum CaptureLLM {
     public static func map(_ items: [Item], raw: String, now: Date, calendar: Calendar = .current) -> [ParsedCapture] {
         items.map { i in
             var p = RuleParser.parse(i.whenPhrase.isEmpty ? i.title : "\(i.title) \(i.whenPhrase)", now: now, calendar: calendar)
-            // A timed meeting/call/place the model filed as a task is still an event (RuleParser's keyword check).
-            if !(i.kind == .task && p.kind == .event) { p.kind = ItemKind(rawValue: i.kind.rawValue)! }
+            // A timed meeting/call/place, or a dated quiz, the model filed as a task is still an event/deadline (RuleParser).
+            if !(i.kind == .task && (p.kind == .event || p.kind == .deadline)) { p.kind = ItemKind(rawValue: i.kind.rawValue)! }
             let title = RuleParser.title(from: i.title)
             if !title.isEmpty { p.title = title }
             p.notes = raw
@@ -183,8 +196,11 @@ public enum CaptureLLM {
                 p.habitRule = nil
             }
             p.estimateMin = i.estimateMin > 0 ? i.estimateMin
-                : p.kind == .reminder ? 0 : p.kind == .event ? RuleParser.defaultEventMinutes : RuleParser.defaultTaskEstimate
-            p.isFocus = i.isFocus || (p.estimateMin >= 60 && p.kind != .event)
+                : p.kind == .reminder || p.kind == .deadline ? 0 : p.kind == .event ? RuleParser.defaultEventMinutes : RuleParser.defaultTaskEstimate
+            p.estimateSource = i.estimateMin > 0 ? .user : .default
+            p.weight = max(i.weight, p.weight, p.kind == .deadline ? 1 : 0)
+            if !i.context.isEmpty { p.context = String(i.context.prefix(120)) }
+            p.isFocus = p.kind != .deadline && (i.isFocus || (p.estimateMin >= 60 && p.kind != .event))
             return p
         }
     }

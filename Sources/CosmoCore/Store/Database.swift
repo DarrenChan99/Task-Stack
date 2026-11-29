@@ -124,6 +124,10 @@ public final class Store: Sendable {
                 try db.execute(sql: "UPDATE item SET kind = 'deadline', weight = 1 WHERE id = ?", arguments: [row["id"] as Int64])
             }
         }
+        m.registerMigration("v6-retriage") { db in
+            // Pre-weight model answers: re-ask once under the new rules so deadlines get a weight.
+            try db.execute(sql: "DELETE FROM calendarVerdict WHERE source = 'model'")
+        }
         return m
     }
 

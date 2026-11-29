@@ -32,6 +32,23 @@ import Testing
         #expect(p.map(\.kind) == [.event, .task])
     }
 
+    @Test func bigDeadlinesKeepWeightAndContext() {
+        let p = CaptureLLM.map([.init(kind: .deadline, title: "SAT", whenPhrase: "Dec 5", estimateMin: 0, isFocus: false,
+                                      weight: 3, context: "weak at math"),
+                                .init(kind: .task, title: "Physics quiz", whenPhrase: "friday", estimateMin: 0, isFocus: false)],
+                               raw: "", now: now)
+        #expect(p.map(\.kind) == [.deadline, .deadline])                    // a quiz the model called a task is still a deadline
+        #expect(p[0].weight == 3 && p[0].context == "weak at math" && !p[0].isFocus)
+        #expect(p[1].weight == 1)                                            // deadlines are at least normal
+        #expect(p[0].item.weight == 3 && p[0].item.context == "weak at math")
+    }
+
+    @Test func saidEstimatesAreTheUsers() {
+        let p = CaptureLLM.map([.init(kind: .task, title: "Essay", whenPhrase: "", estimateMin: 90, isFocus: false),
+                                .init(kind: .task, title: "Milk", whenPhrase: "", estimateMin: 0, isFocus: false)], raw: "", now: now)
+        #expect(p.map(\.item.estimateSource) == [.user, .default])
+    }
+
     @Test func habitWithoutRuleDefaultsToDaily() {
         let p = CaptureLLM.map([.init(kind: .habit, title: "stretch", whenPhrase: "", estimateMin: 10, isFocus: false)], raw: "", now: now)
         #expect(p[0].habitRule == "1234567")

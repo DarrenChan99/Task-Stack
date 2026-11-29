@@ -62,6 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? self?.store.setCalendarVerdict(CalendarVerdict(key: CalendarTriage.key(e.title), verdict: kind, source: .user))
             self?.refreshEvents()
         }
+        model.onWeighEvent = { [weak self] e, weight in
+            try? self?.store.setCalendarVerdict(CalendarVerdict(key: CalendarTriage.key(e.title), verdict: .deadline, source: .user,
+                                                                weight: weight))
+            self?.refreshEvents()
+        }
         model.onCheckInDone = { [weak self] in self?.panel.unpin() }
         agents.start()
         nags.tick()
@@ -97,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let sorted = try? agents.triage.sort(events, store: store, modelReady: ready) else { model.events = events; return }
         model.events = sorted.context
         model.toSort = sorted.ask
+        model.toWeigh = sorted.weigh
         if ready, !agents.triage.pending.isEmpty, triageSoon == nil {
             let work = DispatchWorkItem { [weak self] in
                 self?.triageSoon = nil

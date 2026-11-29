@@ -14,7 +14,7 @@ import Testing
 
     @Test func midtermWithDateAndTime() {
         let p = parse("physics midterm dec 9 8am")
-        #expect(p.kind == .task)
+        #expect(p.kind == .deadline)
         #expect(p.title == "Physics midterm")
         #expect(md(p.dueAt) == [12, 9])
         #expect(hm(p.dueAt) == [8, 0])
@@ -164,7 +164,7 @@ import Testing
 
     @Test func tagsDescribeTheParse() {
         let p = parse("physics midterm dec 9 8am")
-        #expect(p.tags(now: now) == ["task", "Dec 9 · 8:00a", "15m"])
+        #expect(p.tags(now: now) == ["deadline", "Dec 9 · 8:00a"])
         #expect(parse("study sat every day 7pm").tags(now: now) == ["habit", "daily · 7:00p", "15m"])
     }
 
@@ -221,5 +221,18 @@ import Testing
         #expect(parse("submit essay friday 3pm").kind == .task)
         #expect(parse("team meeting notes").kind == .task)      // no time → not an event
         #expect(parse("remind me to call mom at 5pm").kind == .reminder)
+    }
+
+    @Test func importanceWordsSetWeightAndMakeDatedThingsDeadlines() {
+        let sat = RuleParser.parse("SAT Dec 5, this is huge", now: now)
+        #expect(sat.kind == .deadline && sat.weight == 3)
+        #expect(sat.title == "SAT")
+        let quiz = RuleParser.parse("physics quiz friday", now: now)
+        #expect(quiz.kind == .deadline && quiz.weight == 1)
+        let essay = RuleParser.parse("finish essay by friday, important", now: now)
+        #expect(essay.kind == .deadline && essay.weight == 2)
+        #expect(RuleParser.parse("study for physics quiz friday", now: now).kind == .task)
+        #expect(RuleParser.parse("buy milk", now: now).weight == 0)
+        #expect(RuleParser.parse("read 30 minutes", now: now).estimateSource == .user)
     }
 }

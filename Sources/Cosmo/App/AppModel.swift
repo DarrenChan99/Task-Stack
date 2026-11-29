@@ -24,10 +24,14 @@ final class AppModel {
     var events: [CalendarEvent] = []
     /// Calendar events Cosmo couldn't place: the "to sort" chip and the check-in's sort step.
     var toSort: [CalendarEvent] = []
+    /// Calendar deadlines whose weight nobody knows yet: the check-in's "Is this a big deal?" step.
+    var toWeigh: [CalendarEvent] = []
     var showCheckIn = false
     var checkInStep = CheckInStep.greeting
     /// The user sorted an event in the check-in: store the verdict, re-read the calendar so it imports.
     @ObservationIgnored var onSortEvent: (CalendarEvent, CalendarKind) -> Void = { _, _ in }
+    /// The user said how big a calendar deadline is (0…3): store it as their verdict, re-read the calendar.
+    @ObservationIgnored var onWeighEvent: (CalendarEvent, Int) -> Void = { _, _ in }
     @ObservationIgnored var onCheckInDone: () -> Void = {}
 
     struct Toast: Equatable {

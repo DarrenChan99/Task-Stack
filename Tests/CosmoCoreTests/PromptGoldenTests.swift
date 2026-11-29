@@ -15,7 +15,7 @@ import Testing
         .init(text: "dentist friday 3pm and finish essay by thursday, also gym every day at 7", kinds: [.event, .task, .habit], hours: [15, 9, nil]),
         .init(text: "buy milk", kinds: [.task], hours: [nil]),
         .init(text: "remind me to call mom at 6pm", kinds: [.reminder], hours: [18]),
-        .init(text: "physics midterm december 9 at 8am", kinds: [.event], hours: [8]),
+        .init(text: "physics midterm december 9 at 8am", kinds: [.deadline], hours: [8]),
         .init(text: "read for 20 minutes every night", kinds: [.habit], hours: [nil]),
         .init(text: "email professor about the lab report and order string reel", kinds: [.task, .task]),
         .init(text: "team meeting tomorrow at 10", kinds: [.event], hours: [10]),
@@ -54,6 +54,18 @@ import Testing
         #expect(passed >= 18)
     }
 
+    /// The big-commitment sentence: a huge deadline with the user's own words kept as context.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
+    func goldenBigCommitmentQwen() async throws {
+        try await LocalModel.shared.download()
+        let raw = "SAT Dec 5, this is huge, I'm weak at math"
+        let ps = CaptureLLM.map(try await CaptureLLM.qwenGenerate(raw), raw: raw, now: .now)
+        print("big commitment → \(ps.map { "\($0.kind):\($0.title) w\($0.weight) \($0.context ?? "-")" })")
+        #expect(ps.count == 1)
+        #expect(ps.first?.kind == .deadline && ps.first?.weight == 3)
+        #expect(ps.first?.context?.lowercased().contains("math") == true)
+    }
+
     /// Calendar sorter on Qwen: 10 titles the rules can't place, one batch. Target ≥ 9/10 (ask counts as wrong).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
     func goldenCalendarTriageQwen() async throws {
@@ -65,7 +77,7 @@ import Testing
             (ev("Finish college essay draft", hours: 2), [.task]),
             (ev("Study for chem test", hours: 1.5), [.task]),
             (ev("SAT registration closes", allDay: true), [.deadline]),
-            (ev("Science fair project final", allDay: true), [.deadline]),
+            (ev("Cousin's wedding", allDay: true), [.event]),
             (ev("Car insurance payment", allDay: true), [.deadline]),
             (ev("Dentist", hours: 1), [.event]),
             (ev("Lunch with Sam", hours: 1), [.event]),
