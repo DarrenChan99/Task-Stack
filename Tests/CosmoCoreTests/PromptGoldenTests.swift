@@ -92,6 +92,28 @@ import Testing
         #expect(good == cases.count)
     }
 
+    /// Brief on Qwen: the plan names the Key commitments soonest first and doesn't invent new ones.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
+    func goldenBriefQwen() async throws {
+        try await LocalModel.shared.download()
+        var f = CheckInBrief.Facts()
+        f.weekday = 3; f.hour = 9; f.yesterdayDone = 2
+        f.keys = [.init(title: "Driving Test", daysLeft: 2, blockMin: 45), .init(title: "SAT", daysLeft: 6, blockMin: 90)]
+        f.top = [Item(kind: .task, title: "Essay draft")]
+        f.workMin = 195; f.freeMin = 420
+        let l = try #require(await CheckInBrief.phrase(f) { system, prompt in
+            try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: false, maxTokens: 400)
+        })
+        print("plan: \(l.plan)\nlockIn: \(l.lockIn)")
+        let p = l.plan.lowercased()
+        let dt = try #require(p.range(of: "driving test")), sat = try #require(p.range(of: "sat"))
+        #expect(dt.lowerBound < sat.lowerBound, "soonest first")
+        #expect(p.contains("2 days") && p.contains("6 days"), "says when")
+        #expect(l.plan.range(of: #"\d:\d\d"#, options: .regularExpression) == nil, "no invented clock times")
+        #expect(l.plan.split(separator: " ").count <= 55)
+        #expect(l.lockIn.split(separator: " ").count <= 22)
+    }
+
     /// Calendar sorter on Qwen: 10 titles the rules can't place, one batch. Target ≥ 9/10 (ask counts as wrong).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
     func goldenCalendarTriageQwen() async throws {

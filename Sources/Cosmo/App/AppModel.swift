@@ -27,7 +27,7 @@ final class AppModel {
     /// Calendar deadlines whose weight nobody knows yet: the check-in's "Is this a big deal?" step.
     var toWeigh: [CalendarEvent] = []
     var showCheckIn = false
-    var checkInStep = CheckInStep.greeting
+    var checkInStep = CheckInStep.plan
     /// The user sorted an event in the check-in: store the verdict, re-read the calendar so it imports.
     @ObservationIgnored var onSortEvent: (CalendarEvent, CalendarKind) -> Void = { _, _ in }
     /// The user said how big a calendar deadline is (0…3): store it as their verdict, re-read the calendar.
@@ -76,7 +76,7 @@ final class AppModel {
     /// Dated items only: calendar deadlines are already items, meetings are Week/Month context.
     var upcoming: [UpcomingRow] { Upcoming.merge(comingUp: groups.comingUp, events: [], now: now) }
 
-    func openCheckIn(at step: CheckInStep = .greeting) {
+    func openCheckIn(at step: CheckInStep = .plan) {
         showSettings = false
         checkInStep = step
         showCheckIn = true
