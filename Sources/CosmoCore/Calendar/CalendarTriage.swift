@@ -58,7 +58,14 @@ public final class CalendarTriage: @unchecked Sendable {
             .joined(separator: " ")
     }
 
-    private static let deadlineWords = ["due", "deadline", "submit", "exam", "apply", "application", "pay", "renew", "turn in"]
+    private static let deadlineWords = ["due", "deadline", "submit", "exam", "apply", "application", "pay", "renew", "turn in",
+                                        "test", "quiz", "midterm", "final", "finals", "leq"]
+
+    /// "Driving Test", "APUSH Quiz: Ch 19", "Final: APUSH", "RSI DEADLINE": a thing you sit or hand in.
+    public static func isDeadlineTitle(_ title: String) -> Bool {
+        let words = Set(title.lowercased().split { !$0.isLetter }.map(String.init))
+        return deadlineWords.contains { $0.contains(" ") ? title.lowercased().contains($0) : words.contains($0) }
+    }
 
     /// Cheap, certain cases only; anything else goes to the cache or the model.
     public static func rule(_ e: CalendarEvent) -> CalendarKind? {

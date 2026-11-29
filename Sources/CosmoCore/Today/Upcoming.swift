@@ -15,6 +15,12 @@ public struct CalendarEvent: Equatable, Hashable, Sendable, Identifiable {
     public var calendarType: String
     /// Has a URL or a video-call link.
     public var hasURL: Bool
+    /// Part of a repeating series (EKEvent.hasRecurrenceRules).
+    public var recurring = false
+    /// How many events with this title (CalendarTriage.key) are in the fetch window.
+    public var occurrences = 1
+    /// School, practice, lunch: routine, so it adds no load and isn't a Key thing.
+    public var isRoutine: Bool { recurring || occurrences >= 2 }
 
     public init(id: String, title: String, start: Date, end: Date, isAllDay: Bool = false, colorHex: UInt32 = 0xFFFFFF,
                 attendees: Int = 0, calendarTitle: String = "", calendarType: String = "local", hasURL: Bool = false) {

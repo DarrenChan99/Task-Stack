@@ -28,17 +28,24 @@ final class CalendarService {
     func events(from start: Date, to end: Date) -> [CalendarEvent] {
         guard hasAccess else { return [] }
         let predicate = ek.predicateForEvents(withStart: start, end: end, calendars: nil)
-        return ek.events(matching: predicate).map { e in
+        var out = ek.events(matching: predicate).map { e in
             // Occurrences of a series share eventIdentifier; the original occurrence date tells them apart (and survives a move).
             let base = e.eventIdentifier ?? UUID().uuidString
             let id = e.hasRecurrenceRules ? "\(base)@\(Int(e.occurrenceDate?.timeIntervalSince1970 ?? 0))" : base
             let text = [e.location, e.notes].compactMap { $0 }.joined(separator: " ").lowercased()
             let video = ["zoom.us", "meet.google", "teams.microsoft", "webex", "facetime"].contains { text.contains($0) }
-            return CalendarEvent(id: id, title: e.title ?? "Event", start: e.startDate, end: e.endDate,
+            var ev = CalendarEvent(id: id, title: e.title ?? "Event", start: e.startDate, end: e.endDate,
                                  isAllDay: e.isAllDay, colorHex: Self.hex(e.calendar?.cgColor),
                                  attendees: e.attendees?.count ?? 0, calendarTitle: e.calendar?.title ?? "",
                                  calendarType: Self.type(e.calendar?.type), hasURL: e.url != nil || video)
+            ev.recurring = e.hasRecurrenceRules
+            return ev
         }
+        let counts = Dictionary(grouping: out, by: { CalendarTriage.key($0.title) }).mapValues(\.count)
+        for i in out.indices {
+            out[i].occurrences = counts[CalendarTriage.key(out[i].title)] ?? 1
+        }
+        return out
     }
 
     private static func type(_ t: EKCalendarType?) -> String {

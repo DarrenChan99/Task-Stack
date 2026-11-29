@@ -14,7 +14,7 @@ struct WeekView: View {
             Text(range(days)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.meta)
             VStack(spacing: 2) {
                 ForEach(days) { d in
-                    DayRow(load: d, events: model.events.filter { cal.isDate($0.start, inSameDayAs: d.day) },
+                    DayRow(load: d, events: d.events,
                            isToday: cal.isDate(d.day, inSameDayAs: model.now), open: open == d.day)
                         .onTapGesture { withAnimation(.spring(duration: 0.3, bounce: 0.1)) { open = open == d.day ? nil : d.day } }
                 }

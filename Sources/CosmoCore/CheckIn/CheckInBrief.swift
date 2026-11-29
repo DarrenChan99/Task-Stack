@@ -50,7 +50,7 @@ public enum CheckInBrief {
 
         let end = calendar.date(bySettingHour: 22, minute: 0, second: 0, of: now)!
         let from = max(now, calendar.date(bySettingHour: 8, minute: 0, second: 0, of: now)!)
-        f.meetingMin = events.filter { !$0.isAllDay && $0.end > from && $0.start < end }
+        f.meetingMin = events.filter { !$0.isAllDay && !$0.isRoutine && $0.end > from && $0.start < end }
             .map { Int(min($0.end, end).timeIntervalSince(max($0.start, from)) / 60) }.reduce(0, +)
         f.freeMin = max(0, Int(end.timeIntervalSince(from) / 60) - f.meetingMin)
         f.prepCount = prepCount

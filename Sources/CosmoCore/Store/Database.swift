@@ -103,6 +103,27 @@ public final class Store: Sendable {
                 t.column("updatedAt", .datetime).notNull()
             }
         }
+        m.registerMigration("v5-commitments") { db in
+            try db.alter(table: "item") { t in
+                t.add(column: "weight", .integer).notNull().defaults(to: 0)
+                t.add(column: "context", .text)
+                t.add(column: "estimateSource", .text).notNull().defaults(to: EstimateSource.default.rawValue)
+            }
+            try db.alter(table: "calendarVerdict") { t in t.add(column: "weight", .integer) }
+            // Estimates someone chose (not the 15m default) are theirs: re-estimating leaves them alone.
+            try db.execute(sql: "UPDATE item SET estimateSource = 'user' WHERE estimateMin != 15")
+            // The old nightly's open prep steps were spam; the planner makes one block a day instead. Done ones stay for Stats.
+            try db.execute(sql: "UPDATE item SET deletedAt = ? WHERE prepParentId IS NOT NULL AND completedAt IS NULL AND deletedAt IS NULL",
+                           arguments: [Date()])
+            // Calendar imports that are really deadlines (by verdict or by title: "APUSH Quiz") become .deadline, weight normal.
+            let verdicts = Dictionary(uniqueKeysWithValues: try Row.fetchAll(db, sql: "SELECT key, verdict FROM calendarVerdict")
+                .map { ($0["key"] as String, $0["verdict"] as String) })
+            for row in try Row.fetchAll(db, sql: "SELECT id, title FROM item WHERE calendarEventId IS NOT NULL AND kind = 'task'") {
+                let title: String = row["title"]
+                guard verdicts[CalendarTriage.key(title)] == "deadline" || CalendarTriage.isDeadlineTitle(title) else { continue }
+                try db.execute(sql: "UPDATE item SET kind = 'deadline', weight = 1 WHERE id = ?", arguments: [row["id"] as Int64])
+            }
+        }
         return m
     }
 

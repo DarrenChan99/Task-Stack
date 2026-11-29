@@ -3,8 +3,12 @@ import GRDB
 
 public enum ItemKind: String, Codable, Sendable, CaseIterable, DatabaseValueConvertible {
     /// `.event` only appears on a parsed capture: CaptureService saves it to the calendar (or as a reminder), never as an item.
-    case task, habit, reminder, event
+    /// `.deadline` is a dated thing you attend or hand in (test, quiz, due date): it adds no work load, its prep blocks do.
+    case task, habit, reminder, event, deadline
 }
+
+/// Where an item's estimate came from. Only `.default` estimates get re-estimated.
+public enum EstimateSource: String, Codable, Sendable, DatabaseValueConvertible { case user, ai, `default` }
 
 /// V1 `item` table. Columns for later features (prepParentId, scheduledStart) are kept so no migration rewrite is needed.
 public struct Item: Codable, Sendable, Hashable, Identifiable, FetchableRecord, MutablePersistableRecord {
@@ -26,9 +30,17 @@ public struct Item: Codable, Sendable, Hashable, Identifiable, FetchableRecord, 
     public var prepParentId: Int64?
     /// The calendar event this task was imported from (CalendarTriage), so a moved event moves the task.
     public var calendarEventId: String?
+    /// 0 none, 1 normal, 2 big, 3 huge. Key = weight ≥ 2.
+    public var weight: Int
+    /// The user's own words about it ("weak at math"), for the planner's hints.
+    public var context: String?
+    public var estimateSource: EstimateSource
 
     public init(kind: ItemKind, title: String, notes: String = "", isFocus: Bool = false, estimateMin: Int = 15,
-                dueAt: Date? = nil, habitRule: String? = nil, createdAt: Date = .now) {
+                dueAt: Date? = nil, habitRule: String? = nil, createdAt: Date = .now, weight: Int = 0,
+                estimateSource: EstimateSource = .default) {
+        self.weight = weight
+        self.estimateSource = estimateSource
         self.kind = kind
         self.title = title
         self.notes = notes
@@ -109,5 +121,7 @@ public struct HabitRule: Equatable, Sendable {
 }
 
 extension Item {
+    public static let keyWeight = 2
+    public var isKey: Bool { weight >= Self.keyWeight }
     public var rule: HabitRule? { habitRule.flatMap(HabitRule.init(string:)) }
 }

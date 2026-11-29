@@ -62,7 +62,7 @@ struct MonthView: View {
     }
 
     private func details(_ day: Date, load: DayLoad, cal: Calendar) -> some View {
-        let events = model.events.filter { cal.isDate($0.start, inSameDayAs: day) }
+        let events = load.events
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())).font(.system(size: 13, weight: .semibold))
