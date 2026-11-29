@@ -106,7 +106,7 @@ final class NagScheduler {
         let now = Date.now
         guard now >= driftQuietUntil, let items = try? store.activeItems() else { return }
         let g = TodayGrouping.group(items, now: now)
-        let focus = g.focus.first ?? g.tasks.first
+        let focus = g.focus.first ?? g.prep.first { $0.completedAt == nil } ?? g.tasks.first
         let scale = Debug.fast ? 30.0 / 600 : 1
         takeover.showDrift(d, workLeftMin: workLeft(items, now), focus: focus, actions: DriftActions(
             back: { [weak self] in

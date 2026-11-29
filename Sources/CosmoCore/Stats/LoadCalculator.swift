@@ -13,6 +13,15 @@ public struct DayLoad: Equatable, Sendable, Identifiable {
     public var events: [CalendarEvent] = []
     public var band: LoadBand { LoadCalculator.band(minutes) }
     public var id: Date { day }
+    /// Key deadlines on this day.
+    public var keyItems: [Item] { items.filter { $0.kind == .deadline && $0.isKey } }
+    /// Heavy days only: the two biggest pieces of work ("Essay 2h · SAT prep · 6 days 90m").
+    public var why: String? {
+        guard band == .heavy else { return nil }
+        return items.filter { $0.kind != .deadline }.sorted { $0.estimateMin > $1.estimateMin }.prefix(2)
+            .map { "\($0.title) \($0.estimateMin >= 120 && $0.estimateMin % 60 == 0 ? "\($0.estimateMin / 60)h" : "\($0.estimateMin)m")" }
+            .joined(separator: " · ")
+    }
 }
 
 /// Planned work per day: estimates of items due that day plus habits scheduled on it. Done items still count, so Stats

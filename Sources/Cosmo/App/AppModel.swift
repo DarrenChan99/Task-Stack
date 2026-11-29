@@ -119,6 +119,22 @@ final class AppModel {
         }
     }
 
+    /// Prep block "Start": marks it begun (top of Prep); "Lock in" also turns Lock in on.
+    func start(_ item: Item, lockIn: Bool = false) {
+        var i = item
+        if i.scheduledStart == nil { i.scheduledStart = .now; try? store.save(i) }
+        if lockIn && !lockedIn { onToggleLockIn() }
+    }
+
+    /// "Stop prep" (prepMin 0) / "Resume prep" (back to automatic) on a commitment.
+    func setPrepStopped(_ item: Item, _ stopped: Bool) {
+        var i = item
+        i.prepMin = stopped ? 0 : nil
+        try? store.save(i)
+    }
+
+    func parent(of item: Item) -> Item? { item.prepParentId.flatMap { id in items.first { $0.id == id } } }
+
     func delete(_ ids: [Int64]) {
         guard !ids.isEmpty else { return }
         try? store.softDelete(ids, at: .now)

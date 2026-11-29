@@ -1,8 +1,8 @@
 import CosmoCore
 import SwiftUI
 
-/// This month as a grid shaded along the theme's load ramp by planned hours (meetings included); deadline days get a
-/// 1px accent outline. Click a day for details.
+/// This month as a grid shaded along the theme's load ramp by planned work. Key deadlines get ◆ + a short label, other due
+/// days a 1px accent outline; the week before a huge one carries a countdown ribbon. Click a day for details.
 struct MonthView: View {
     @Bindable var model: AppModel
     @State private var open: Date?
@@ -21,7 +21,7 @@ struct MonthView: View {
                     if let day {
                         cell(day, load: loads[day], cal: cal)
                     } else {
-                        Color.clear.frame(height: 34)
+                        Color.clear.frame(height: 40)
                     }
                 }
             }
@@ -43,13 +43,27 @@ struct MonthView: View {
 
     private func cell(_ day: Date, load: DayLoad?, cal: Calendar) -> some View {
         let isToday = cal.isDate(day, inSameDayAs: model.now)
-        let mark = marked(day, load, cal)
+        let key = load?.keyItems.max { $0.weight < $1.weight }
+        let mark = key == nil && marked(day, load, cal)
+        let ribbon = MonthLoad.ribbon(day, items: model.items, now: model.now, calendar: cal)
         return Button {
             withAnimation(.spring(duration: 0.3, bounce: 0.1)) { open = open == day ? nil : day }
         } label: {
-            Text(day.formatted(.dateTime.day())).font(Theme.mono(11, isToday ? .bold : .regular))
-                .foregroundStyle(isToday ? Theme.text : Theme.dim)
-            .frame(maxWidth: .infinity).frame(height: 34)
+            VStack(spacing: 1) {
+                Text(day.formatted(.dateTime.day())).font(Theme.mono(11, isToday ? .bold : .regular))
+                    .foregroundStyle(isToday ? Theme.text : Theme.dim)
+                if let key {
+                    Text("◆ " + short(key.title)).font(.system(size: 8.5, weight: .semibold)).lineLimit(1)
+                        .foregroundStyle(KeyBadge.color(key.weight))
+                }
+            }
+            .frame(maxWidth: .infinity).frame(height: 40)
+            .overlay(alignment: .bottom) {
+                if let ribbon, let due = ribbon.dueAt {
+                    Capsule().fill(Theme.accent.opacity(0.85)).frame(height: 3).padding(.horizontal, 5).padding(.bottom, 3)
+                        .help("\(ribbon.title) \(TodayGrouping.countdown(due, now: day, calendar: cal))")
+                }
+            }
             .background(shade(load?.minutes ?? 0), in: RoundedRectangle(cornerRadius: 7))
             .overlay {
                 if mark { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.accent.opacity(0.9), lineWidth: 1) }
@@ -58,7 +72,8 @@ struct MonthView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(day.formatted(.dateTime.month().day())), \(Fmt.duration(load?.minutes ?? 0)) planned")
+        .accessibilityLabel("\(day.formatted(.dateTime.month().day())), \(Fmt.duration(load?.minutes ?? 0)) planned"
+                            + (key.map { ", \($0.title)" } ?? ""))
     }
 
     private func details(_ day: Date, load: DayLoad, cal: Calendar) -> some View {
@@ -70,7 +85,8 @@ struct MonthView: View {
                 Text(load.minutes == 0 ? "Free" : Fmt.duration(load.minutes)).font(Theme.mono(12)).foregroundStyle(Theme.meta)
             }
             ForEach(events, id: \.id) { e in row("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), Theme.meta).opacity(0.7) }
-            ForEach(load.items, id: \.id) { i in
+            ForEach(load.keyItems, id: \.id) { KeyBadge(item: $0, now: model.now) }
+            ForEach(load.items.filter { !($0.kind == .deadline && $0.isKey) }, id: \.id) { i in
                 row("●", i.title, Fmt.estimate(i.estimateMin), i.dueAt != nil && i.kind != .habit ? Theme.accent : Theme.dim)
             }
             if events.isEmpty && load.items.isEmpty {
@@ -85,6 +101,12 @@ struct MonthView: View {
             Text(title).font(.system(size: 12)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             Text(trail).font(Theme.mono(11)).foregroundStyle(Theme.meta)
         }
+    }
+
+    /// "Driving Test" → "Driving", "SAT" → "SAT": first word, at most 7 characters.
+    private func short(_ title: String) -> String {
+        let w = title.split(separator: " ").first.map(String.init) ?? title
+        return w.count > 7 ? String(w.prefix(6)) + "…" : w
     }
 
     private func weekdays(_ cal: Calendar) -> [String] {

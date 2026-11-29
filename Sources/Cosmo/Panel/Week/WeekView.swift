@@ -14,7 +14,7 @@ struct WeekView: View {
             Text(range(days)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.meta)
             VStack(spacing: 2) {
                 ForEach(days) { d in
-                    DayRow(load: d, events: d.events,
+                    DayRow(load: d, events: d.events, now: model.now,
                            isToday: cal.isDate(d.day, inSameDayAs: model.now), open: open == d.day)
                         .onTapGesture { withAnimation(.spring(duration: 0.3, bounce: 0.1)) { open = open == d.day ? nil : d.day } }
                 }
@@ -38,6 +38,7 @@ struct WeekView: View {
 private struct DayRow: View {
     let load: DayLoad
     let events: [CalendarEvent]
+    let now: Date
     let isToday: Bool
     let open: Bool
 
@@ -51,8 +52,11 @@ private struct DayRow: View {
                 Text(load.day.formatted(.dateTime.weekday(.abbreviated)).uppercased() + " " + load.day.formatted(.dateTime.day()))
                     .font(Theme.mono(11)).foregroundStyle(isToday ? Theme.text : Theme.meta)
                     .frame(width: 50, alignment: .leading)
-                Text(summary).font(.system(size: 12)).foregroundStyle(load.band == .heavy ? Theme.red : Theme.dim)
-                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    if let k = load.keyItems.max(by: { $0.weight < $1.weight }) { KeyBadge(item: k, now: now, compact: true).layoutPriority(1) }
+                    Text(summary).font(.system(size: 12)).foregroundStyle(load.band == .heavy ? Theme.red : Theme.dim).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.08))
@@ -68,7 +72,8 @@ private struct DayRow: View {
                 ForEach(events, id: \.id) { e in
                     line("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), dim: true).opacity(0.7)
                 }
-                ForEach(load.items, id: \.id) { i in
+                ForEach(load.keyItems, id: \.id) { KeyBadge(item: $0, now: now).padding(.leading, 60) }
+                ForEach(load.items.filter { !($0.kind == .deadline && $0.isKey) }, id: \.id) { i in
                     line("●", i.title, Fmt.estimate(i.estimateMin), dim: i.completedAt != nil,
                          glyph: i.dueAt != nil && i.kind != .habit ? Theme.accent : Theme.dim)
                 }
@@ -88,8 +93,9 @@ private struct DayRow: View {
     }
 
     private var summary: String {
-        if load.band == .heavy { return "Heavy day" }
-        let n = load.items.count + events.count
+        if load.band == .heavy { return load.why.map { "Heavy · \($0)" } ?? "Heavy day" }
+        let n = load.items.count + events.count - (load.keyItems.isEmpty ? 0 : 1)
+        if !load.keyItems.isEmpty { return n == 0 ? "" : "+\(n)" }
         return n == 0 ? "Free" : "\(n) thing\(n == 1 ? "" : "s")"
     }
 

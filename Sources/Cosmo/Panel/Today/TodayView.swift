@@ -32,6 +32,7 @@ enum Fmt {
 struct TodayView: View {
     @Bindable var model: AppModel
     @State private var contentH: CGFloat = 0
+    @State private var showComing = false
 
     var body: some View {
         let g = model.groups
@@ -50,6 +51,18 @@ struct TodayView: View {
             }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
+                    if !g.keyComing.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) { ForEach(g.keyComing) { KeyRow(item: $0, model: model) } }
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    if !g.prep.isEmpty {
+                        Section(icon: "diamond.fill", tint: Theme.accent, name: "Prep",
+                                total: Fmt.duration(g.prep.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
+                            VStack(spacing: 8) { ForEach(g.prep) { PrepCard(item: $0, model: model) } }
+                        }
+                    }
                     if !g.focus.isEmpty {
                         Section(icon: "scope", tint: Theme.amber, name: "Focus",
                                 total: Fmt.duration(g.focus.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
@@ -70,9 +83,13 @@ struct TodayView: View {
                     }
                     let upcoming = model.upcoming
                     if !upcoming.isEmpty {
-                        Section(icon: "calendar", tint: nil, name: "Coming up", total: nil) {
-                            VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, now: model.now) } }
+                        Section(icon: showComing ? "chevron.down" : "chevron.right", tint: nil, name: "Coming up",
+                                total: "\(upcoming.count)") {
+                            if showComing { VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, now: model.now) } } }
                         }
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showComing.toggle() } }
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentH = $0 }
@@ -261,6 +278,86 @@ private struct FocusCard: View {
         .opacity(done ? 0.7 : 1)
         .onHover { hover = $0 }
         .modifier(RowClicks(item: item, model: model))
+    }
+}
+
+/// One Key deadline in the Coming up strip; right-click stops or resumes its daily prep.
+private struct KeyRow: View {
+    let item: Item
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack {
+            KeyBadge(item: item, now: model.now)
+            Spacer()
+            if item.prepMin == 0 { Text("no prep").font(Theme.mono(11)).foregroundStyle(Theme.meta) }
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            if item.prepMin == 0 { Button("Resume prep") { model.setPrepStopped(item, false) } }
+            else { Button("Stop prep") { model.setPrepStopped(item, true) } }
+        }
+    }
+}
+
+/// Today's prep block for a Key commitment: parent countdown, the model's hints, Start / Lock in. Delete = skip today.
+private struct PrepCard: View {
+    let item: Item
+    @Bindable var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let done = item.completedAt != nil
+        let parent = model.parent(of: item)
+        let hints = item.notes.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                CheckButton(item: item, model: model)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                        .strikethrough(done).foregroundStyle(done ? Theme.text.opacity(0.5) : Theme.text)
+                    if let parent, let due = parent.dueAt {
+                        Text("\(parent.title) · \(TodayGrouping.countdown(due, now: model.now))")
+                            .font(.system(size: 12)).foregroundStyle(Theme.meta).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if hover && !done {
+                    Button { model.delete([item.id!]) } label: {
+                        Image(systemName: "trash").font(.system(size: 12.5)).foregroundStyle(Theme.text.opacity(0.75))
+                            .frame(width: 26, height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(HoverIconStyle()).accessibilityLabel("Skip today").help("Skip today")
+                }
+                Text(Fmt.estimate(item.estimateMin)).font(Theme.mono(13, .bold)).foregroundStyle(Theme.accent)
+            }
+            if !done {
+                ForEach(Array(hints.prefix(3).enumerated()), id: \.offset) { _, h in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("–").foregroundStyle(Theme.meta)
+                        Text(h).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.system(size: 12)).padding(.leading, 30)
+                }
+                HStack(spacing: 6) {
+                    if item.scheduledStart == nil {
+                        Button("Start") { model.start(item) }.buttonStyle(CosmoButtonStyle(height: 26, fontSize: 12, radius: 13))
+                    } else {
+                        Text("Started \(Fmt.time(item.scheduledStart!))").font(Theme.mono(11)).foregroundStyle(Theme.meta)
+                    }
+                    if !model.lockedIn {
+                        Button("Lock in") { model.start(item, lockIn: true) }
+                            .buttonStyle(CosmoButtonStyle(height: 26, fontSize: 12, radius: 13))
+                    }
+                }
+                .padding(.leading, 30)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Theme.accent.opacity(hover ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.accent.opacity(0.28)))
+        .opacity(done ? 0.7 : 1)
+        .onHover { hover = $0 }
     }
 }
 

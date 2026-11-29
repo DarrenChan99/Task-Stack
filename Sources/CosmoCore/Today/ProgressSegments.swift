@@ -17,7 +17,7 @@ public struct Progress: Equatable, Sendable {
     public static let minWeight = 5
 
     public static func make(_ g: TodayGroups, checkedHabits: Set<Int64>) -> Progress {
-        let items = g.focus + g.tasks + g.habits
+        let items = g.prep + g.focus + g.tasks + g.habits
         return Progress(segments: items.map { i in
             Segment(id: i.id, weight: max(i.estimateMin, minWeight),
                     done: i.kind == .habit ? checkedHabits.contains(i.id ?? -1) : i.completedAt != nil,

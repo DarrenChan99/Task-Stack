@@ -16,7 +16,7 @@ public enum Planner {
     }
 
     /// How far ahead a deadline starts getting prep: huge 30 days, big 14, normal 4.
-    static func horizon(_ weight: Int) -> Int { weight >= 3 ? 30 : weight == 2 ? 14 : 4 }
+    public static func horizon(_ weight: Int) -> Int { weight >= 3 ? 30 : weight == 2 ? 14 : 4 }
 
     /// Huge 90 (120 in the final 3 days), big 45 (60), normal 30.
     public static func blockMin(weight: Int, daysLeft: Int) -> Int {
@@ -24,7 +24,7 @@ public enum Planner {
         return weight >= 3 ? (last ? 120 : 90) : weight == 2 ? (last ? 60 : 45) : 30
     }
 
-    static func daysLeft(_ due: Date, now: Date, calendar: Calendar) -> Int {
+    public static func daysLeft(_ due: Date, now: Date, calendar: Calendar) -> Int {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: due)).day ?? 0
     }
 
