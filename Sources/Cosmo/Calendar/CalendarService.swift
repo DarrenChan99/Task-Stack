@@ -41,7 +41,11 @@ final class CalendarService {
             ev.recurring = e.hasRecurrenceRules
             return ev
         }
-        let counts = Dictionary(grouping: out, by: { CalendarTriage.key($0.title) }).mapValues(\.count)
+        // Repeats only count when spread out (weekly practice), not a two-day competition on back-to-back days.
+        let counts = Dictionary(grouping: out, by: { CalendarTriage.key($0.title) }).mapValues { evs in
+            let starts = evs.map(\.start)
+            return starts.max()!.timeIntervalSince(starts.min()!) >= 5 * 86_400 ? evs.count : 1
+        }
         for i in out.indices {
             out[i].occurrences = counts[CalendarTriage.key(out[i].title)] ?? 1
         }

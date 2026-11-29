@@ -17,7 +17,7 @@ public struct CalendarEvent: Equatable, Hashable, Sendable, Identifiable {
     public var hasURL: Bool
     /// Part of a repeating series (EKEvent.hasRecurrenceRules).
     public var recurring = false
-    /// How many events with this title (CalendarTriage.key) are in the fetch window.
+    /// How many events with this title (CalendarTriage.key) are in the fetch window, when they're ≥ 5 days apart (else 1).
     public var occurrences = 1
     /// School, practice, lunch: routine, so it adds no load and isn't a Key thing.
     public var isRoutine: Bool { recurring || occurrences >= 2 }
