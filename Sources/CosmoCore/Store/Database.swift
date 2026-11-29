@@ -128,6 +128,9 @@ public final class Store: Sendable {
             // Pre-weight model answers: re-ask once under the new rules so deadlines get a weight.
             try db.execute(sql: "DELETE FROM calendarVerdict WHERE source = 'model'")
         }
+        m.registerMigration("v7-prepMin") { db in
+            try db.alter(table: "item") { t in t.add(column: "prepMin", .integer) }
+        }
         return m
     }
 
@@ -147,6 +150,11 @@ public final class Store: Sendable {
 
     public func activeItems() throws -> [Item] {
         try db.read { try Item.filter(Column("deletedAt") == nil).order(Column("id")).fetchAll($0) }
+    }
+
+    /// Prep blocks of one deadline, deleted ones included (a block deleted today means "skip today").
+    public func prepBlocks(_ parentId: Int64) throws -> [Item] {
+        try db.read { try Item.filter(Column("prepParentId") == parentId).order(Column("id")).fetchAll($0) }
     }
 
     public func item(_ id: Int64) throws -> Item? {

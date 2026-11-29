@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents = AgentRunner(store: store, classifier: lockIn.classifier)
         model.agents = agents
         agents.onTriaged = { [weak self] in self?.refreshEvents() }
+        agents.events = { [weak self] in self?.model.events ?? [] }
         agents.onCheckInDue = { [weak self] in
             guard let self, !self.model.showCheckIn else { return }
             self.model.openCheckIn()

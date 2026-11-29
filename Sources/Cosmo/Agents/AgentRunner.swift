@@ -14,6 +14,8 @@ final class AgentRunner {
     @ObservationIgnored var onTriaged: () -> Void = {}
     /// First launch/wake/unlock after 3am without a check-in today (after the nightly, so it can mention new prep).
     @ObservationIgnored var onCheckInDue: () -> Void = {}
+    /// Today's calendar context, so the planner fits prep into free time.
+    @ObservationIgnored var events: () -> [CalendarEvent] = { [] }
     private(set) var running: Set<AgentJob> = []
     private(set) var model: LocalModel.State = LocalModel.isDownloaded ? .idle : .notDownloaded
     /// Bumped after each run so Settings re-reads last run / calls / errors from the store.
@@ -83,6 +85,7 @@ final class AgentRunner {
         if job == .calendar, triage.pending.isEmpty { return }
         running.insert(job)
         let store = store, classifier = classifier, triage = triage
+        let free = Planner.freeMin(items: (try? store.activeItems()) ?? [], events: events(), now: .now)
         let generate: @Sendable (String, String) async throws -> String = { system, prompt in
             try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: false, maxTokens: 1000)   // ≤ maxBatch results
         }
@@ -102,7 +105,7 @@ final class AgentRunner {
             case .nightly:
                 try? store.setSetting("lastNightly", Store.dayKey(.now))
                 try? store.pruneActivity(before: .now.addingTimeInterval(-90 * 86_400))
-                let report = await Nightly.run(store: store) { system, prompt, thinking, maxTokens in
+                let report = await Nightly.run(store: store, freeMin: free) { system, prompt, thinking, maxTokens in
                     try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: thinking, maxTokens: maxTokens)
                 }
                 error = report.errors.first

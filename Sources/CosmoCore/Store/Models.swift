@@ -35,6 +35,8 @@ public struct Item: Codable, Sendable, Hashable, Identifiable, FetchableRecord, 
     /// The user's own words about it ("weak at math"), for the planner's hints.
     public var context: String?
     public var estimateSource: EstimateSource
+    /// A deadline's daily prep: nil = planner decides, 0 = stopped, > 0 = the user's minutes per day ("SAT: 2h/day").
+    public var prepMin: Int?
 
     public init(kind: ItemKind, title: String, notes: String = "", isFocus: Bool = false, estimateMin: Int = 15,
                 dueAt: Date? = nil, habitRule: String? = nil, createdAt: Date = .now, weight: Int = 0,

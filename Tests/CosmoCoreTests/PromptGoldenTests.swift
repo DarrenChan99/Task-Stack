@@ -66,6 +66,32 @@ import Testing
         #expect(ps.first?.context?.lowercased().contains("math") == true)
     }
 
+    /// Planner hints on Qwen: 2–3 short concrete actions tied to the commitment and the user's words.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
+    func goldenPlannerHintsQwen() async throws {
+        try await LocalModel.shared.download()
+        let cal = Calendar.current
+        let cases: [(String, Int, Int, String?, String)] = [
+            ("SAT", 3, 6, "weak at math", "math"), ("Driving Test", 2, 2, nil, ""), ("APUSH Quiz: Ch 19-20", 1, 3, nil, ""),
+        ]
+        var good = 0
+        for (title, weight, days, context, mustMention) in cases {
+            let s = try Store(path: nil)
+            var d = Item(kind: .deadline, title: title, estimateMin: 0, dueAt: cal.date(byAdding: .day, value: days, to: .now), weight: weight)
+            d.context = context
+            try s.insert(&d)
+            _ = await Planner.plan(store: s, freeMin: nil) { system, prompt, thinking, maxTokens in
+                try await LocalModel.shared.generate(system: system, prompt: prompt, thinking: thinking, maxTokens: maxTokens)
+            }
+            let hints = try s.activeItems().first { $0.prepParentId == d.id }?.notes.split(separator: "\n").map(String.init) ?? []
+            let ok = (2...3).contains(hints.count) && hints.allSatisfy { $0.split(separator: " ").count <= 8 }
+                && (mustMention.isEmpty || hints.contains { $0.lowercased().contains(mustMention) })
+            if ok { good += 1 }
+            print("\(ok ? "✓" : "✗") \(title) → \(hints)")
+        }
+        #expect(good == cases.count)
+    }
+
     /// Calendar sorter on Qwen: 10 titles the rules can't place, one batch. Target ≥ 9/10 (ask counts as wrong).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_MODEL_TESTS"] == "1" && LocalModel.isDownloaded))
     func goldenCalendarTriageQwen() async throws {

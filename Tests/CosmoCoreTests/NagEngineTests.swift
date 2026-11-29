@@ -175,4 +175,11 @@ import Testing
         #expect(NagEngine.dueTime(h, now: t0, calendar: cal) == cal.date(bySettingHour: 19, minute: 0, second: 0, of: t0))
         #expect(NagEngine.dueTime(task(due: t0), now: t0, calendar: cal) == t0)
     }
+
+    @Test func deadlinesAndPrepBlocksNeverNag() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var test = Item(kind: .deadline, title: "Driving test", dueAt: now.addingTimeInterval(-600)); test.id = 1
+        var prep = Item(kind: .task, title: "SAT prep · 6 days", dueAt: now.addingTimeInterval(-600)); prep.id = 2; prep.prepParentId = 9
+        #expect(NagEngine.evaluate([test, prep], checkedHabits: [], now: now, settings: NagSettings()).isEmpty)
+    }
 }
