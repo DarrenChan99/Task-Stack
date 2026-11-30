@@ -81,8 +81,8 @@ public enum Nudge {
         var t = 15.0
         var bubbles = [t]
         for g in gaps.prefix(2) { t += g; bubbles.append(t) }       // 15, 25, 32
-        let sticky = min(t + gaps[2], 45)                            // after 3 ignored bubbles, or ~45m
-        return (10 * f, bubbles.map { $0 * f }, sticky * f)
+        let sticky = t + gaps[2]                                     // after 3 ignored bubbles…
+        return (10 * f, bubbles.map { $0 * f }, min(sticky * f, 45))  // …or ~45m, even when slowed
     }
 
     public static func evaluate(_ segments: [ActivitySegment], now: Date, lockedIn: Bool, ctx: Context = .init(),

@@ -108,11 +108,14 @@ final class NagScheduler {
         guard let lockIn else { return }
         let items = (try? store.activeItems()) ?? []
         let scale = settings.timeScale
-        if nudgeState.breakJustEnded(now: now) {
+        let bedtime = (try? store.setting("bedtimeHour")).flatMap { $0 }.flatMap(Int.init) ?? 23
+        let hour = Calendar.current.component(.hour, from: now)
+        let quiet = hour >= bedtime || hour < 6   // same gate as Nudge.evaluate, for the positive bubbles too
+        if !quiet, nudgeState.breakJustEnded(now: now) {
             nudges.show(NudgeContent(mascot: .talk, text: "Break's over. Ready to get back to it?", buttons: [backButton(items, now)], tint: Theme.green))
         }
         if let run = lockIn.run, run >= lockIn.meterFullMin * 60 {
-            if !lapNotified {
+            if !lapNotified, !quiet {
                 lapNotified = true
                 nudges.show(NudgeContent(mascot: .work, text: "Lap done. \(Int(lockIn.meterFullMin)) minutes locked in.", tint: Theme.green))
             }
@@ -121,9 +124,9 @@ final class NagScheduler {
         var ctx = Nudge.Context()
         ctx.push = settings.push
         ctx.scale = scale
-        ctx.bedtimeHour = (try? store.setting("bedtimeHour")).flatMap { $0 }.flatMap(Int.init) ?? 23
+        ctx.bedtimeHour = bedtime
         ctx.workLeft = workLeft(items, now) > 0
-        ctx.runwayDays = items.filter { $0.kind == .deadline }.compactMap(\.dueAt)
+        ctx.runwayDays = items.filter { $0.kind == .deadline && $0.isKey }.compactMap(\.dueAt)
             .map { Calendar.current.dateComponents([.day], from: now, to: $0).day ?? 0 }.filter { $0 >= 0 }.min()
         ctx.keyRunway = (ctx.runwayDays ?? 99) <= 7
         ctx.inWindow = LockIn.windowEnd(schedules: (try? store.lockInSchedules()) ?? [], now: now) != nil

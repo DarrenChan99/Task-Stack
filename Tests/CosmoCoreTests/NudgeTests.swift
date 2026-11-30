@@ -20,6 +20,11 @@ import Testing
                       (32, .bubble(3)), (36, .bubble(3)), (37, .sticky), (60, .sticky)] as [(Double, Nudge.Stage?)])
     func trackA(min: Double, stage: Nudge.Stage?) { #expect(run(min)?.stage == stage) }
 
+    @Test func stickyCapsAt45EvenWhenSlowed() {
+        #expect(Nudge.trackA(3.75).sticky <= 45)
+        #expect(Nudge.trackA(1).sticky == 37)
+    }
+
     @Test func gentlePushStretchesAndWindowShortens() {
         var gentle = Context(); gentle.push = 2
         #expect(run(20, ctx: gentle)?.stage == .hint)

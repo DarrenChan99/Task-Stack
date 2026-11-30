@@ -178,11 +178,11 @@ public enum RuleParser {
             if phrase.range(of: timeToken, options: [.regularExpression, .caseInsensitive]) == nil {
                 let minute = takeTime(from: &text, pmBias: false) ?? defaultDayMinute
                 date = at(minute, on: date, calendar: calendar)
-            } else if phrase.range(of: #"^\s*(at\s+)?\d{1,2}(:\d{2})?\s*$"#, options: .regularExpression) != nil {
+            } else if let typed = phrase.firstMatch(of: /^\s*(?:at\s+)?(\d{1,2})(?::\d{2})?\s*$/).flatMap({ Int($0.1) }), typed <= 12 {
                 // "at 8" with no am/pm: the detector picks today's 8:00 even when it's past; take the next 8 o'clock instead.
                 let c = calendar.dateComponents([.hour, .minute], from: date)
                 return nextClock(hour: c.hour! % 12, minute: c.minute!, now: now, calendar: calendar)
-            } else if phrase.range(of: #"^\s*(at\s+)?(\d{1,2}(:\d{2})?\s*(am|pm)|noon|midnight)\s*$"#,
+            } else if phrase.range(of: #"^\s*(at\s+)?(\d{1,2}(:\d{2})?\s*(am|pm)?|noon|midnight)\s*$"#,
                                    options: [.regularExpression, .caseInsensitive]) != nil, date < now {
                 date = calendar.date(byAdding: .day, value: 1, to: date)!   // a bare time already past means tomorrow
             }

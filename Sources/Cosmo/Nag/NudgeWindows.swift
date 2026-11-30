@@ -74,12 +74,12 @@ private struct NudgeView: View {
                 Text(content.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     ForEach(content.buttons) { b in
-                        Button(b.title) { b.action(); close() }
+                        Button(b.title) { close(); b.action() }   // close first: the action may show the next card
                             .buttonStyle(CosmoButtonStyle(kind: b.primary ? .primary : .plain, height: 28, fontSize: 12))
                     }
                     if let pick = content.breaks {
                         Menu("It's a break") {
-                            ForEach([10, 15, 30], id: \.self) { m in Button("\(m) min") { pick(m); close() } }
+                            ForEach([10, 15, 30], id: \.self) { m in Button("\(m) min") { close(); pick(m) } }
                         }
                         .menuStyle(.button).fixedSize()
                     }

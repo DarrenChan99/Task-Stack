@@ -186,6 +186,12 @@ import Testing
         }
     }
 
+    @Test func twentyFourHourTimeKeepsItsHour() {
+        let p = parse("call mom at 15:30")
+        #expect(cal.component(.hour, from: p.dueAt!) == 15)
+        #expect(p.dueAt! > now)
+    }
+
     @Test func emptyTitleFallsBackToRawText() {
         #expect(parse("tomorrow 3pm").title == "Tomorrow 3pm")
         #expect(parse("remind me at 5").title == "Remind me at 5")
