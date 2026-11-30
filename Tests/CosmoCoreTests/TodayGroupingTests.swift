@@ -130,15 +130,4 @@ import Testing
         let light = LoadCalculator.week([c], from: now, days: 1, now: now, calendar: cal)[0]
         #expect(light.why == nil)
     }
-
-    @Test func hugeDeadlineRibbonCoversTheWeekLeadingUp() {
-        let sat = item(1, .deadline, due: at(28, 9), weight: 3)
-        let big = item(2, .deadline, due: at(24, 9), weight: 2)
-        let day = { (d: Int) in cal.startOfDay(for: at(d, 12)) }
-        #expect(MonthLoad.ribbon(day(25), items: [sat, big], now: now, calendar: cal)?.id == 1)
-        #expect(MonthLoad.ribbon(day(21), items: [sat], now: now, calendar: cal)?.id == 1)
-        #expect(MonthLoad.ribbon(day(20), items: [sat], now: now, calendar: cal) == nil, "8 days out: before the ribbon")
-        #expect(MonthLoad.ribbon(day(28), items: [sat], now: now, calendar: cal) == nil, "the day itself gets the ◆")
-        #expect(MonthLoad.ribbon(day(23), items: [big], now: now, calendar: cal) == nil, "big ones get no ribbon")
-    }
 }

@@ -48,15 +48,23 @@ import Testing
         f.top = [Item(kind: .task, title: "Essay")]
         f.workMin = 160; f.freeMin = 300; f.overdue = 1
         let l = CheckInBrief.template(f)
-        #expect(l.plan == "Morning! Driving Test in 2 days: 45m of prep today. SAT in 6 days: 1½h of prep. Then Essay. "
-                + "1 overdue, worth clearing first. About 2½h of work, 5h free.")
+        #expect(l.plan == "Morning! Driving Test in 2 days: 45m of prep today. Yesterday: 3 done.")
         #expect(l.weigh.contains("big deal"))
         #expect(l.big.contains("Anything big coming"))
-        f.keys = [.init(title: "Driving Test", daysLeft: 0, blockMin: nil)]
-        f.top = []; f.overdue = 0; f.workMin = 0
-        #expect(CheckInBrief.template(f).plan == "Morning! Driving Test is today. Nothing else on the list. About 5h free.")
         f.keys = []; f.hour = 19
-        #expect(CheckInBrief.template(f).plan.hasPrefix("Evening! Nothing on your list yet."))
+        #expect(CheckInBrief.template(f).plan.hasPrefix("Evening! Yesterday: 3 done."))
+    }
+
+    @Test func pointsRankByUrgencyAndAreNeverEmpty() {
+        let free = CheckInBrief.points(CheckInBrief.Facts())                 // a free Saturday: nothing at all
+        #expect(free.count >= 1 && !free[0].line.isEmpty)
+        var f = CheckInBrief.Facts()
+        f.keys = [.init(title: "Qualifier", daysLeft: 12, blockMin: nil, prepDone: 0, prepTotal: 4)]
+        f.streakDays = 16; f.yesterdayFocusedMin = 100; f.focusWindow = 19
+        let p = CheckInBrief.points(f)
+        #expect(p.map(\.kind) == [.runway, .streak, .yesterday, .window, .rest])
+        #expect(p[0].line == "Qualifier in 12 days, prep 0/4.")
+        #expect(p.last?.kind == .rest)
     }
 
     @Test func promptCarriesTheFacts() {

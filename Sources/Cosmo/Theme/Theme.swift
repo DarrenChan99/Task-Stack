@@ -13,6 +13,8 @@ enum Theme {
     static let redSoft = Color(hex: 0xFF8A96)
     static let amber = Color(hex: 0xFFB86B)
     static let green = Color(hex: 0x7EE2A8)
+    /// Runway lane colors (coral, amber, violet, cyan), kept apart from the weight colors.
+    static let runway = [Color(hex: 0xFF7A8A), Color(hex: 0xFFB86B), Color(hex: 0xB794FF), Color(hex: 0x6CD4FF)]
     /// One handcrafted palette per theme: accent, the top wash, the Month load ramp (quiet → full), text.
     struct Palette {
         var accent: Color, wash: Color, rampLow: Color, rampHigh: Color, text: Color
