@@ -64,9 +64,15 @@ struct PanelRootView: View {
                 HStack(spacing: 8) {
                     Text(model.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                         .font(.system(size: 17, weight: .semibold))
-                    if model.focus.days > 0 {
-                        Text("🔥 \(model.focus.days)").font(Theme.mono(12, .semibold)).foregroundStyle(Theme.amber)
-                            .help("\(model.focus.days)-day focus streak")
+                    let goalHit = model.focus.todayMin >= model.focusGoalMin
+                    if model.focus.days > 0 || model.focus.todayMin > 0 {
+                        HStack(spacing: 3) {
+                            FlameView(days: model.focus.days, progress: goalHit ? 1 : Double(model.focus.todayMin) / Double(max(model.focusGoalMin, 1)), size: 16)
+                            if model.focus.days > 0 {
+                                Text("\(model.focus.days)").font(Theme.mono(12, .semibold)).foregroundStyle(Theme.amber)
+                            }
+                        }
+                        .help("\(model.focus.days)-day focus streak")
                     }
                 }
                 let left = model.groups.workLeftMin(checkedHabits: model.checkedToday)

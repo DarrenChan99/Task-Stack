@@ -29,9 +29,10 @@ struct StatsView: View {
                 tile("Done", "\(done(in: interval))", Theme.text)
             }
             HStack(spacing: 10) {
-                Text("🔥").font(.system(size: 20))
+                FlameView(days: model.focus.days, progress: model.focus.todayMin >= model.focusGoalMin ? 1 : Double(model.focus.todayMin) / Double(max(model.focusGoalMin, 1)), size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.focus.days == 1 ? "1-day focus streak" : "\(model.focus.days)-day focus streak").font(.system(size: 13, weight: .semibold))
+                    Text((model.focus.days == 1 ? "1-day focus streak" : "\(model.focus.days)-day focus streak")
+                         + (model.focus.days > 0 ? " · \(FlameTier.tier(days: model.focus.days).name)" : "")).font(.system(size: 13, weight: .semibold))
                     Text("\(Fmt.duration(model.focus.todayMin)) of \(Fmt.duration(model.focusGoalMin)) today")
                         .font(Theme.mono(11)).foregroundStyle(Theme.meta)
                 }
