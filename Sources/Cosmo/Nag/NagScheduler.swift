@@ -12,6 +12,9 @@ final class NagScheduler {
     private var timer: Timer?
     private var ticking = false
     var lockIn: LockInController?
+    private lazy var nudges = NudgeController(anchor: { [weak self] in self?.status.buttonFrame })
+    private var nudgeState = Nudge.State()
+    private var lapNotified = false
     /// After "Back to…" or "5 more min" the drift card stays down until this passes (then it repeats).
     private var driftQuietUntil = Date.distantPast
 
@@ -75,6 +78,7 @@ final class NagScheduler {
         }
         takeover.closeIfResolved(items)
         updateIcon(items, now: now)
+        nudge(now)
     }
 
     private func workLeft(_ items: [Item], _ now: Date) -> Int {
@@ -97,11 +101,89 @@ final class NagScheduler {
         }
     }
 
+    // MARK: Nudges (adaptive reminders)
+
+    /// Track A (not locked in) and Track B (locked in, before the takeover): hint, bubble, sticky card. Also the positive bubbles.
+    func nudge(_ now: Date = .now) {
+        guard let lockIn else { return }
+        let items = (try? store.activeItems()) ?? []
+        let scale = settings.timeScale
+        if nudgeState.breakJustEnded(now: now) {
+            nudges.show(NudgeContent(mascot: .talk, text: "Break's over. Ready to get back to it?", buttons: [backButton(items, now)], tint: Theme.green))
+        }
+        if let run = lockIn.run, run >= lockIn.meterFullMin * 60 {
+            if !lapNotified {
+                lapNotified = true
+                nudges.show(NudgeContent(mascot: .work, text: "Lap done. \(Int(lockIn.meterFullMin)) minutes locked in.", tint: Theme.green))
+            }
+        } else { lapNotified = false }
+
+        var ctx = Nudge.Context()
+        ctx.push = settings.push
+        ctx.scale = scale
+        ctx.bedtimeHour = (try? store.setting("bedtimeHour")).flatMap { $0 }.flatMap(Int.init) ?? 23
+        ctx.workLeft = workLeft(items, now) > 0
+        ctx.runwayDays = items.filter { $0.kind == .deadline }.compactMap(\.dueAt)
+            .map { Calendar.current.dateComponents([.day], from: now, to: $0).day ?? 0 }.filter { $0 >= 0 }.min()
+        ctx.keyRunway = (ctx.runwayDays ?? 99) <= 7
+        ctx.inWindow = LockIn.windowEnd(schedules: (try? store.lockInSchedules()) ?? [], now: now) != nil
+        ctx.freeDay = Calendar.current.isDateInWeekend(now) && (ctx.runwayDays ?? 99) > 3
+        let segs = (try? store.segments(from: now.addingTimeInterval(-2 * 3600), to: now)) ?? []
+        let r = Nudge.evaluate(segs, now: now, lockedIn: lockIn.isOn, ctx: ctx, state: nudgeState)
+        status.hint = r != nil && !lockIn.isOn
+        guard let r else {
+            if nudgeState.fired != nil, nudges.current?.mascot == .alert { nudges.close() }
+            nudgeState.fired = nil
+            return
+        }
+        guard r.stage != nudgeState.fired else { return }
+        nudgeState.fired = r.stage
+        let mins = Int(r.streak / 60 / scale)
+        let left = ctx.workLeft ? "\(Fmt.duration(workLeft(items, now))) of work left." : "A deadline is close."
+        let sticky: Bool
+        let text: String
+        switch r.stage {
+        case .hint: return
+        case .takeover: nudges.close(); return                        // the drift card takes over
+        case .bubble where lockIn.isOn: (sticky, text) = (false, "That's \(r.label) while you're locked in.")
+        case .bubble: (sticky, text) = (false, "\(mins) min on \(r.label). \(left)")
+        case .sticky: (sticky, text) = (true, "\(mins) min off task. \(left)")
+        }
+        var buttons = [backButton(items, now)]
+        if let n = nudgeState.snoozeLeft(now: now) {
+            buttons.append(NudgeButton(title: "\(n) more min") { [weak self] in
+                self?.nudgeState.snooze(now: .now, scale: scale)
+                self?.nudgeState.fired = nil
+            })
+        }
+        nudges.show(NudgeContent(sticky: sticky, label: r.label, bundleId: r.bundleId, timer: now.addingTimeInterval(-r.streak), text: text,
+                                 buttons: buttons, breaks: sticky ? { [weak self] m in self?.startBreak(m) } : nil))
+    }
+
+    private func backButton(_ items: [Item], _ now: Date) -> NudgeButton {
+        let g = TodayGrouping.group(items, now: now)
+        let focus = g.focus.first ?? g.tasks.first
+        return NudgeButton(title: focus.map { "Back to \($0.title)" } ?? "Back to work", primary: true) { [weak self] in self?.panel.show() }
+    }
+
+    private func startBreak(_ minutes: Int) {
+        nudgeState.startBreak(minutes: minutes, now: .now, scale: settings.timeScale)
+        status.hint = false
+        guard let until = nudgeState.breakUntil else { return }
+        nudges.show(NudgeContent(sticky: true, mascot: .sleep, label: "Break", timer: until, countdown: true,
+                                 text: "Enjoy it. I'll tell you when it's over.",
+                                 buttons: [NudgeButton(title: "End break") { [weak self] in
+                                     self?.nudgeState.breakUntil = nil
+                                     self?.nudgeState.fired = nil
+                                 }], tint: Theme.green))
+    }
+
     // MARK: Lock in drift
 
     /// Every drift evaluation. Off task while locked in → the drift card (live minutes), repeating every 10 min.
     func drift(_ d: DriftDetector.Drift?) {
         model.drifting = d != nil
+        nudge()
         guard let d else { return takeover.closeDrift() }
         let now = Date.now
         guard now >= driftQuietUntil, let items = try? store.activeItems() else { return }
