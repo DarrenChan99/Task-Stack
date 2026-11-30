@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus streak flame</title>
+<link rel="stylesheet" href="ideas.css">
+<style>
+  .tiers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-top: 16px; }
+  .tier { overflow: hidden; padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
+  .tier .big { height: 100px; display: flex; align-items: flex-end; justify-content: center; }
+  .tier .big svg { height: 92px; width: auto; overflow: visible; }
+  .tier h3 { margin: 0; font-size: 13.5px; }
+  .tier .range { font: 700 11px "JetBrains Mono", monospace; }
+  .tier p { margin: 0; font-size: 11.5px; color: var(--dim); line-height: 1.35; }
+  .grp { font: 600 10.5px Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--meta); margin-top: 18px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .grp span { border-top: 2px solid; padding-top: 5px; }
+  .hdr { display: inline-flex; align-items: center; gap: 4px; font: 700 12px "JetBrains Mono", monospace; }
+  .hdr svg { height: 16px; width: auto; overflow: visible; }
+  .flick { transform-origin: 12px 22px; animation: flick 1.6s ease-in-out infinite; }
+  .flick2 { transform-origin: 12px 22px; animation: flick 1.1s ease-in-out infinite reverse; }
+  @keyframes flick { 0%,100% { transform: scale(1,1) skewX(0); } 30% { transform: scale(.97,1.04) skewX(-2deg); } 60% { transform: scale(1.02,.97) skewX(1.5deg); } }
+  .ember { animation: rise 2.2s linear infinite; }
+  @keyframes rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+  .spin { transform-origin: 12px 14px; animation: spin 4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .mock-hdr { display: flex; align-items: center; gap: 10px; }
+  .date { font-size: 17px; font-weight: 600; }
+  .sub { font-size: 12px; color: var(--meta); }
+  .tile { padding: 12px; display: flex; gap: 12px; align-items: center; }
+  .tile svg { height: 48px; width: auto; overflow: visible; }
+  .bar2 { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; width: 200px; margin-top: 6px; }
+  .bar2 > div { height: 100%; border-radius: 3px; }
+  .ladder { display: flex; gap: 3px; margin-top: 10px; align-items: flex-end; }
+  .ladder i { width: 9px; border-radius: 2px; }
+  @media (prefers-reduced-motion: reduce) { .flick, .flick2, .ember, .spin { animation: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="tagline">Idea board · round 2 · Nov 29</span>
+  <h1>Focus streak: a new flame every 5 days</h1>
+  <p class="lede">Your notes: <b>a new design every 5 days</b>, a real <b>blue fire</b>, longer runs of blues and purples, and a <b>plain outline</b> for a missed day (no smoke).
+    That gives 12 tiers: three warm, three blue, three violet, then magenta and two supernovas. A streak day still means on-task minutes ≥ your daily goal (default 2h).</p>
+
+  <div class="grp"><span style="border-color:#FF8A3D">Warm · 1–14</span><span style="border-color:#FF8A3D"></span><span style="border-color:#FF8A3D"></span><span style="border-color:#4F8BFF">Blue · 15–29</span><span style="border-color:#4F8BFF"></span><span style="border-color:#4F8BFF"></span></div>
+  <div class="tiers" id="t1"></div>
+  <div class="grp"><span style="border-color:#9A6BFF">Violet · 30–44</span><span style="border-color:#9A6BFF"></span><span style="border-color:#9A6BFF"></span><span style="border-color:#E05CFF">Cosmic · 45+</span><span style="border-color:#E05CFF"></span><span style="border-color:#E05CFF"></span></div>
+  <div class="tiers" id="t2"></div>
+
+  <h2>Today's progress fills the flame</h2>
+  <p class="lede">Until today's goal is hit, the header flame is <b>outlined and fills bottom-up</b> in your current tier's color. At the goal it lights up and the count goes up.
+    A missed day shows the plain grey outline; the next goal day starts again at Spark. Shown here at day 16 (Blue flame):</p>
+  <div class="row-of" id="progress"></div>
+
+  <h2>In the app</h2>
+  <div class="row-of">
+    <div class="stage"><div class="aur"></div><div class="glass">
+      <div class="mock-hdr">
+        <div style="width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,.06)"></div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="date">Sat, Dec 19</span><span class="hdr" id="h1"></span></div>
+          <div class="sub"><span class="mono" style="color:var(--accent);font-weight:600">1h 30m</span> to keep the streak</div>
+        </div>
+      </div>
+      <div class="card tile" style="margin-top:16px" id="tile"></div>
+    </div></div>
+    <div class="note" style="max-width:520px"><b>Header:</b> a 16pt flame and the day count next to the date. Until today's goal is hit, it's the outlined flame, partly filled.<br><br>
+      <b>Stats tile:</b> a big flame, the tier name, progress toward today's goal, your best streak and days until the next tier.
+      The strip under it shows the whole ladder so the next tier is something to aim for.<br><br>
+      <b>New tier</b> (day 5, 10, 15 …): a one-time flare-up the next time you open the panel, plus a positive bubble from the menu bar ("Day 15: blue flame").</div>
+  </div>
+
+  <h2>Questions for you</h2>
+  <p class="lede">1) Is 60+ (Supernova with a halo) a good top tier, or keep going (for example, a new tier every 10 days after 60)?
+    2) Should a missed day drop you all the way to Spark, or down one color group (violet → blue)? 3) Weekend goal: same 2h, or lower?</p>
+</div>
+
+<script>
+const OUT = "M12 1.5C13.6 5 18.8 8.2 18.8 14.2A6.8 6.8 0 0 1 5.2 14.2C5.2 10.6 7.4 8.6 8.6 6.4C9.1 8.6 10.2 9.8 11.4 10C10.8 7 11.2 4.2 12 1.5Z";
+const IN  = "M12 9.5C13 11.6 15.4 13 15.4 16A3.4 3.4 0 0 1 8.6 16C8.6 14.2 9.8 13.2 10.6 12.2C10.9 13.2 11.4 13.6 12 13.7C11.7 12.2 11.7 10.8 12 9.5Z";
+const CORE = "M12 13.2C12.6 14.3 13.6 15 13.6 16.4A1.6 1.6 0 0 1 10.4 16.4C10.4 15.4 11.4 14.6 12 13.2Z";
+// o: outer gradient, i: inner, core: white core, back: a wider flame behind, glow, embers, sparks, halo, scale, anim
+const T = {
+  spark:   {o:["#FFB86B","#C2563A"], s:.68},
+  flame:   {o:["#FFC36B","#FF6A3D"], i:["#FFE7A6","#FFB86B"], s:.84, anim:1},
+  blaze:   {o:["#FFD36B","#FF4E3A"], i:["#FFFBE6","#FFD36B"], s:1, anim:1, glow:"255,140,60", emb:"#FFD36B"},
+  blue:    {o:["#8FD0FF","#2F7BFF"], i:["#E6F4FF","#8FD0FF"], s:1, anim:1, glow:"110,180,255"},
+  blueB:   {o:["#6AA8FF","#1D3FE0"], i:["#CFE6FF","#5FA0FF"], core:1, s:1.03, anim:1, glow:"80,140,255", emb:"#BFE3FF"},
+  blueI:   {o:["#5FB4FF","#1A2BC4"], i:["#DDF0FF","#4E9BFF"], core:1, back:["#6CD4FF","#2A3BFF"], s:1.06, anim:1, glow:"90,170,255", emb:"#9FE0FF", emb2:1},
+  violet:  {o:["#D2B2FF","#7A3DFF"], i:["#F3EAFF","#C9A2FF"], s:1.03, anim:1, glow:"170,120,255"},
+  violetB: {o:["#B98CFF","#5A1FE0"], i:["#EBDDFF","#A77BFF"], core:1, s:1.05, anim:1, glow:"150,90,255", emb:"#E2CCFF"},
+  violetS: {o:["#B98CFF","#5A1FE0"], i:["#EBDDFF","#A77BFF"], core:1, s:1.05, anim:1, glow:"150,90,255", emb:"#E2CCFF", sparks:1},
+  magenta: {o:["#FF9BE8","#B12EFF"], i:["#FFE6F8","#FF9BE8"], core:1, back:["#FF7AD9","#7A2BFF"], s:1.07, anim:1, glow:"230,100,255", emb:"#FFD0F4", sparks:2},
+  nova:    {o:["#FFFFFF","#7FDcff"], i:["#FFFFFF","#C8F4FF"], core:1, back:["#B7F0FF","#6C9BFF"], s:1.08, anim:1, glow:"150,230,255", emb:"#E8FBFF", rays:1},
+  novaH:   {o:["#FFFFFF","#7FDcff"], i:["#FFFFFF","#C8F4FF"], core:1, back:["#B7F0FF","#6C9BFF"], s:1.08, anim:1, glow:"150,230,255", emb:"#E8FBFF", rays:1, halo:1},
+};
+let gid = 0;
+const grad = (id, c) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient>`;
+function flame(t, opts = {}) {
+  const id = "g" + (gid++);
+  if (t === "out") return `<svg viewBox="0 0 24 24"><path d="${OUT}" fill="none" stroke="#8a8287" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+  const c = T[t], small = opts.small;
+  let s = `<svg viewBox="0 0 24 24" style="${c.glow && !small ? `filter:drop-shadow(0 0 ${c.back ? 9 : 6}px rgba(${c.glow},.6))` : ""}"><defs>${grad(id + "o", c.o)}${c.i ? grad(id + "i", c.i) : ""}${c.back ? grad(id + "b", c.back) : ""}
+    <clipPath id="${id}c"><rect x="0" y="${24 - 24 * (opts.fill ?? 1)}" width="24" height="24"/></clipPath></defs>`;
+  if (c.halo && !small) s += `<circle cx="12" cy="13.5" r="11.3" fill="none" stroke="#CFF6FF" stroke-width=".7" opacity=".7"/><circle cx="12" cy="13.5" r="12.4" fill="none" stroke="#CFF6FF" stroke-width=".3" opacity=".4"/>`;
+  if (c.rays && !small) s += `<g stroke="#E8FBFF" stroke-width=".55" stroke-linecap="round" opacity=".7">${[-60,-30,0,30,60].map(a => { const r = a * Math.PI / 180; return `<path d="M${12 + 9.6 * Math.sin(r)} ${13 - 9.6 * Math.cos(r)}L${12 + 11 * Math.sin(r)} ${13 - 11 * Math.cos(r)}"/>`; }).join("")}</g>`;
+  s += `<g transform="translate(12 22) scale(${c.s}) translate(-12 -22)">`;
+  if (opts.fill !== undefined) {
+    s += `<path d="${OUT}" fill="none" stroke="${c.o[1]}" stroke-width="1.3" stroke-linejoin="round"/>`;
+    if (opts.fill) s += `<path d="${OUT}" fill="url(#${id}o)" clip-path="url(#${id}c)"/>`;
+    return s + `</g></svg>`;
+  }
+  const an = c.anim ? "flick" : "";
+  if (c.back) s += `<g class="flick2"><path d="${OUT}" transform="translate(12 22) scale(1.22 1.16) translate(-12 -22)" fill="url(#${id}b)" opacity=".42"/></g>`;
+  s += `<g class="${an}"><path d="${OUT}" fill="url(#${id}o)"/></g>`;
+  if (c.i) s += `<g class="flick2"><path d="${IN}" fill="url(#${id}i)"/></g>`;
+  if (c.core) s += `<path d="${CORE}" fill="#fff"/>`;
+  if (c.emb && !small) {
+    const pts = [[8,9,0],[15.5,7,.7],[11,5,1.4]].concat(c.emb2 ? [[6.5,12,.35],[17.5,11,1.05],[13,3.5,1.8]] : []);
+    pts.forEach(([x, y, d]) => s += `<circle class="ember" style="animation-delay:${d}s" cx="${x}" cy="${y}" r="${c.emb2 ? .9 : .75}" fill="${c.emb}"/>`);
+  }
+  s += `</g>`;
+  if (c.sparks && !small) {
+    s += `<ellipse cx="12" cy="14" rx="10.5" ry="3.2" fill="none" stroke="#E7C8FF" stroke-width=".55" opacity=".5"/>`;
+    s += `<g class="spin"><circle cx="22.5" cy="14" r="1.15" fill="#fff"/>${c.sparks > 1 ? `<circle cx="1.5" cy="14" r=".95" fill="#FFD0F4"/>` : ""}</g>`;
+  }
+  return s + `</svg>`;
+}
+const tiers = [
+  ["spark",   "Spark",        "1–4",   "#FFB86B", "Small, dim amber, still. You've started."],
+  ["flame",   "Flame",        "5–9",   "#FF8A3D", "Orange with a warm core. Gentle flicker."],
+  ["blaze",   "Blaze",        "10–14", "#FFD36B", "Full size, yellow-white core, glow, embers."],
+  ["blue",    "Blue flame",   "15–19", "#8FD0FF", "The whole flame turns blue. The first real blue fire."],
+  ["blueB",   "Blue blaze",   "20–24", "#6AA8FF", "Deeper blue with a white-hot core and blue embers."],
+  ["blueI",   "Blue inferno", "25–29", "#5FB4FF", "A second cyan flame behind it, more embers, strong glow."],
+  ["violet",  "Violet flame", "30–34", "#C9A2FF", "Soft violet, no core yet. A new color group."],
+  ["violetB", "Violet blaze", "35–39", "#A77BFF", "Deep violet with a white core and embers."],
+  ["violetS", "Violet orbit", "40–44", "#B98CFF", "One spark orbiting the flame, like the menu bar Orbit."],
+  ["magenta", "Magenta cosmic","45–49", "#FF9BE8", "Magenta over violet, two orbiting sparks."],
+  ["nova",    "Supernova",    "50–59", "#C8F4FF", "White with a cyan edge, light rays."],
+  ["novaH",   "Supernova halo","60+",  "#E8FBFF", "Supernova plus a halo ring. The top tier."],
+];
+const card = ([t, name, range, col, d]) => `<div class="card tier"><div class="big">${flame(t)}</div><div><h3>${name}</h3><div class="range" style="color:${col}">${range} days</div></div><p>${d}</p></div>`;
+document.getElementById("t1").innerHTML = tiers.slice(0, 6).map(card).join("");
+document.getElementById("t2").innerHTML = tiers.slice(6).map(card).join("");
+document.getElementById("t2").insertAdjacentHTML("afterend",
+  `<div class="row-of" style="align-items:center"><div class="card tier" style="flex-direction:row;gap:16px;text-align:left;width:auto"><div class="big">${flame("out")}</div>
+   <div><h3>Not reached yet / missed day</h3><div class="range" style="color:var(--meta)">0 days</div><p style="max-width:300px">Just the plain grey outline. No smoke. Shown before you start, and on a day you missed.</p></div></div></div>`);
+document.getElementById("progress").innerHTML = [0, .25, .6, .9, 1].map(f =>
+  `<div class="col" style="align-items:center;gap:6px"><div style="height:72px;display:flex;align-items:flex-end">${(f < 1 ? flame("blue", {fill: f}) : flame("blue")).replace("<svg", '<svg style="height:68px;overflow:visible"')}</div>
+   <span class="mono" style="font-size:11px;color:var(--meta)">${f < 1 ? Math.round(f * 120) + "m of 2h" : "goal hit · 16"}</span></div>`).join("")
+  + `<div class="col" style="align-items:center;gap:6px"><div style="height:72px;display:flex;align-items:flex-end">${flame("out").replace("<svg", '<svg style="height:68px"')}</div>
+   <span class="mono" style="font-size:11px;color:var(--meta)">missed day</span></div>`;
+document.getElementById("h1").innerHTML = flame("blue", {small: true, fill: .25}) + `<span style="color:#8FD0FF">16</span>`;
+document.getElementById("tile").innerHTML = flame("blue") +
+  `<div><div style="font-size:13px;font-weight:600">16-day streak · <span style="color:#8FD0FF">Blue flame</span></div>
+   <div class="mono" style="font-size:11px;color:var(--meta)">30m of 2h today · best 19 · blue blaze in 4 days</div>
+   <div class="bar2"><div style="width:25%;background:linear-gradient(90deg,#2F7BFF,#8FD0FF)"></div></div>
+   <div class="ladder">${tiers.map(([, , , col], i) => `<i style="height:${6 + i}px;background:${col};opacity:${i <= 3 ? 1 : .25}"></i>`).join("")}</div></div>`;
+</script>
+</body>
+</html>

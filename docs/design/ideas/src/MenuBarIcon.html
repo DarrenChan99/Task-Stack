@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu bar icon</title>
+<link rel="stylesheet" href="ideas.css">
+<style>
+  table { border-collapse: separate; border-spacing: 0 6px; margin-top: 10px; }
+  th { font: 600 11px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--meta); text-align: left; padding: 0 10px 0 0; vertical-align: bottom; }
+  th small { display: block; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: .8; }
+  td { padding: 0 10px 0 0; vertical-align: middle; }
+  td.lab { font-size: 12px; color: var(--dim); width: 104px; line-height: 1.3; }
+  td.lab small { display: block; color: var(--meta); font-size: 10.5px; }
+  .tile { display: grid; place-items: center; width: 84px; height: 46px; border-radius: 8px; }
+  .tile.dark { background: rgba(40,36,40,.92); color: #fff; }
+  .tile.light { background: rgba(236,236,238,.95); color: #111; }
+  .tile svg { height: 38px; width: auto; overflow: visible; }
+  .x1 { width: 46px; } .x1 svg { height: 19px; }
+  .pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 6px; }
+  .opt h3 { font-size: 15px; margin: 18px 0 4px; }
+  .opt p { margin: 0; font-size: 12.5px; color: var(--dim); min-height: 54px; }
+  .laps { display: flex; gap: 6px; margin-top: 8px; align-items: center; font-size: 11px; color: var(--meta); }
+  .laps i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="tagline">Idea board · round 2 · Nov 29</span>
+  <h1>Menu bar icon: a simpler Orbit</h1>
+  <p class="lede">Your pick: <b>Orbit</b>, with nothing sitting off to the side. Normal modes keep the planet with a tilted ring. <b>Locked in is just a progress ring around the planet.
+    One lap = 30 minutes.</b> Each finished lap is marked with a new color, a still moon on a concentric orbit, or both. Shown at 2× on dark and light bars, and at real size (1×).</p>
+
+  <h2>Normal modes</h2>
+  <div id="normal"></div>
+
+  <h2>Locked in: three ways to mark a finished lap</h2>
+  <p class="lede">The ring fills clockwise from 12 o'clock over 30 min. At 30:00 the lap is marked and the ring starts again from empty.
+    Below each option: 0, 15 and 29 min into lap 1, then 10 min into laps 2, 3 and 5, then drifting and a meter reset.</p>
+  <div class="opts" id="opts"></div>
+
+  <h2>Notes</h2>
+  <p class="lede"><b>Drifting (20s grace):</b> the ring turns dashed. That's the only warning on the icon before the meter resets; popups take over from there (see the Reminders board).
+    <b>Meter reset:</b> the ring flashes empty for about 2s, then shows the current lap from 0.</p>
+  <p class="lede"><b>Template tinting:</b> macOS tints template images to match the bar (white on dark, black on light). Options (a) and (c) use real colors from lap 2 on,
+    so those laps drop out of tinting. On a light bar, amber and violet are lower contrast than black. Option (b) stays a template image the whole time.</p>
+  <p class="lede"><b>My recommendation: (b) moons.</b> It reads the same on any bar or wallpaper, the planet in the middle stays the same Cosmo icon, and three still moons
+    are easy to count at 16pt. If you want more color, (a) is the alternative: it's fun on a dark bar, but you can't count laps from a color.</p>
+  <p class="lede"><b>Questions for you:</b> 1) (a), (b) or (c)? 2) Moons cap at 3 and then show "×4". OK, or keep adding moons up to 6?</p>
+</div>
+
+<script>
+const RED = "#FF5C6C";
+const LAP = [null, "#FFB86B", "#FF8A5C", "#FF5C6C", "#B794FF"];   // lap 1 = template tint
+const CX = 11, CY = 11, PR = 3.4, RR = 6.4, OR = 9.4;               // planet, progress ring, moon orbit
+// ---------- normal: planet with a tilted ring ----------
+function planet(mode, id) {
+  const red = mode === "l3", c = red ? RED : "currentColor";
+  const solid = mode !== "normal";
+  const fill = {l1: "half", l2: "full", l3: "full"}[mode];
+  let g = `<defs><clipPath id="h${id}"><rect x="0" y="${CY}" width="24" height="12"/></clipPath>
+           <mask id="m${id}"><rect width="24" height="24" fill="#fff"/><circle cx="${CX}" cy="${CY}" r="${PR + 1.6}" fill="#000"/></mask></defs>`;
+  g += `<ellipse cx="${CX}" cy="${CY}" rx="10" ry="3.2" transform="rotate(-20 ${CX} ${CY})" fill="none" stroke="${c}" stroke-width="1.35" mask="url(#m${id})"/>`;
+  g += `<circle cx="${CX}" cy="${CY}" r="${PR + .6}" fill="none" stroke="${c}" stroke-width="${solid ? 1.6 : 1.1}" opacity="${solid ? 1 : .6}"/>`;
+  if (fill === "half") g += `<circle cx="${CX}" cy="${CY}" r="${PR + .6}" fill="${c}" clip-path="url(#h${id})"/>`;
+  if (fill === "full") g += `<circle cx="${CX}" cy="${CY}" r="${PR + .6}" fill="${c}"/>`;
+  if (mode === "check") g += `<g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M18.6 1.4v3M17.1 2.9h3"/></g>`;
+  return g;
+}
+// ---------- Locked in ----------
+function locked(o, s) {
+  // s: {lap, min, drift, reset}
+  const C = 2 * Math.PI * RR, f = s.reset ? 0 : s.min / 30, done = s.lap - 1;
+  const useColor = o !== "b", useMoons = o !== "a";
+  const cur = useColor && LAP[s.lap - 1] ? LAP[Math.min(s.lap - 1, 4)] : "currentColor";
+  const prev = useColor && done >= 1 ? (LAP[Math.min(done - 1, 4)] || "currentColor") : "currentColor";
+  let g = "";
+  if (useMoons) g += `<circle cx="${CX}" cy="${CY}" r="${OR}" fill="none" stroke="currentColor" stroke-width=".55" opacity="${done ? .45 : .22}"/>`;
+  // track: last finished lap's color (a/c), or faint tint
+  const trackOp = useColor && done >= 1 ? .55 : .25;
+  g += `<circle cx="${CX}" cy="${CY}" r="${RR}" fill="none" stroke="${s.reset ? "currentColor" : prev}" stroke-width="1.7" opacity="${s.reset ? .25 : trackOp}"/>`;
+  if (s.drift) g += `<circle cx="${CX}" cy="${CY}" r="${RR}" fill="none" stroke="${cur}" stroke-width="1.9" stroke-dasharray="1.7 1.5"/>`;
+  else if (f > 0) g += `<circle cx="${CX}" cy="${CY}" r="${RR}" fill="none" stroke="${cur}" stroke-width="1.9" stroke-linecap="round"
+      stroke-dasharray="${(C * f).toFixed(2)} ${C}" transform="rotate(-90 ${CX} ${CY})"/>`;
+  g += `<circle cx="${CX}" cy="${CY}" r="${PR}" fill="currentColor"/>`;
+  if (useMoons && done > 0) {
+    const ang = [-90, 30, 150];
+    const shown = done > 3 ? 1 : done;
+    for (let i = 0; i < shown; i++) {
+      const a = ang[i] * Math.PI / 180, mc = useColor ? (LAP[i] || "currentColor") : "currentColor";
+      g += `<circle cx="${(CX + OR * Math.cos(a)).toFixed(2)}" cy="${(CY + OR * Math.sin(a)).toFixed(2)}" r="1.55" fill="${mc}" stroke="var(--bg)" stroke-width=".6"/>`;
+    }
+    if (done > 3) g += `<text x="${CX + OR + 2.4}" y="${CY + 3.2}" font-size="8" font-weight="800" fill="currentColor" font-family="SF Mono,Menlo,monospace">×${done}</text>`;
+  }
+  return g;
+}
+function svg(inner, bg, w = 22, cls = "") { return `<svg viewBox="0 0 ${w} 22" style="--bg:${bg}" class="${cls}">${inner}</svg>`; }
+function l4(bg, id) {
+  const inner = planet("l2", id).replaceAll("currentColor", "#fff");
+  return `<svg viewBox="0 0 52 22"><rect x="0" y="2" width="52" height="18" rx="9" fill="${RED}"/><g transform="translate(3,2.6) scale(.76)">${inner}</g>
+    <text x="23" y="15.2" font-size="10" font-weight="800" fill="#fff" font-family="SF Mono,Menlo,monospace">12m</text></svg>`;
+}
+const BG = {d: "#2a262a", l: "#ececee"};
+const normal = [
+  ["Normal", "nothing pressing", "normal"], ["Work left", "planet edge goes solid", "work"], ["Check-in", "brief waiting", "check"],
+  ["Nudge L1", "half filled", "l1"], ["Nudge L2", "filled", "l2"], ["Alert L3", "red, pulsing", "l3"], ["Overdue L4", "red pill", "l4"],
+];
+let h = `<table><tr><th></th>` + normal.map(n => `<th>${n[0]}<small>${n[1]}</small></th>`).join("") + `</tr>`;
+[["d", "Dark 2×", ""], ["l", "Light 2×", ""], ["d", "Dark 1×", "x1"]].forEach(([b, lab, x], ri) => {
+  h += `<tr><td class="lab">${lab}</td>` + normal.map(([, , m], i) => {
+    const id = `n${ri}${i}`;
+    const inner = m === "l4" ? l4(BG[b], id) : svg(planet(m, id), BG[b], 22, m === "l3" ? "pulse" : "");
+    return `<td><div class="tile ${b === "d" ? "dark" : "light"} ${x}" ${m === "l4" ? `style="width:${x ? 62 : 112}px"` : ""}>${inner}</div></td>`;
+  }).join("") + `</tr>`;
+});
+document.getElementById("normal").innerHTML = h + `</table>`;
+
+const states = [
+  ["0:00", "lap 1 starts", {lap:1, min:0}], ["15:00", "lap 1, half", {lap:1, min:15}], ["29:00", "lap 1, almost", {lap:1, min:29}],
+  ["Lap 2", "40m · 10 in", {lap:2, min:10}], ["Lap 3", "1h 10m", {lap:3, min:10}], ["Lap 5", "2h 10m", {lap:5, min:10}],
+  ["Drifting", "lap 2, 20s grace", {lap:2, min:12, drift:true}], ["Meter reset", "~2s, then 0", {lap:1, min:0, reset:true}],
+];
+const opts = [
+  ["a", "(a) Color per lap", "Lap 1 uses the bar's tint. Each next lap fills in a new color: amber, orange, red, violet. The color of the lap you just finished stays as the faint track underneath."],
+  ["b", "(b) Moons on a concentric orbit", "A thin outer orbit appears around the ring. Each finished lap parks a moon on it at 12, 4 and 8 o'clock. The moons don't move. From lap 5: one moon plus ×4. <span class='rec'>Recommended.</span>"],
+  ["c", "(c) Both", "Color per lap, and each moon keeps the color of the lap it marks. The most information, and the busiest at 1×."],
+];
+document.getElementById("opts").innerHTML = opts.map(([o, name, desc]) => {
+  let t = `<div class="opt"><h3>${name}</h3><p>${desc}</p>`;
+  if (o !== "b") t += `<div class="laps">laps 1–5 ${["rgba(255,255,255,.85)", ...LAP.slice(1)].map(c => `<i style="background:${c}"></i>`).join("")}</div>`;
+  t += `<table><tr><th></th><th>Dark 2×</th><th>Light 2×</th><th>1×</th></tr>`;
+  states.forEach(([lab, sub, s], i) => {
+    const w = s.lap === 5 && o !== "a" ? 32 : 22;
+    t += `<tr><td class="lab">${lab}<small>${sub}</small></td>` + ["d", "l", "x"].map(b =>
+      `<td><div class="tile ${b === "l" ? "light" : "dark"} ${b === "x" ? "x1" : ""}">${svg(locked(o, s), BG[b === "l" ? "l" : "d"], w)}</div></td>`).join("") + `</tr>`;
+  });
+  return t + `</table></div>`;
+}).join("");
+</script>
+</body>
+</html>

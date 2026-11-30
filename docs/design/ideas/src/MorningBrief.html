@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morning brief</title>
+<link rel="stylesheet" href="ideas.css">
+<style>
+  .bubble { padding: 11px 12px; font-size: 13.5px; border-radius: 14px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,122,138,.35); }
+  .say { display: flex; gap: 12px; align-items: flex-start; }
+  .ptitle { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .ptitle b { font-size: 16px; }
+  .ptitle span { font: 500 11px "JetBrains Mono", monospace; color: var(--meta); }
+  .keys { display: flex; gap: 6px; }
+  .key { padding: 9px 9px 8px; flex: 1; min-width: 0; }
+  .key .n { font: 800 19px "JetBrains Mono", monospace; line-height: 1; }
+  .key .l { font-size: 11px; font-weight: 600; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .key .s { font: 500 9.5px "JetBrains Mono", monospace; color: var(--meta); }
+  .runbar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); margin-top: 7px; overflow: hidden; }
+  .runbar > div { height: 100%; border-radius: 2px; }
+  .wk { padding: 10px 10px 8px; }
+  .wkg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .wcol { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+  .wcol .d { font: 600 10px Inter, sans-serif; color: var(--meta); }
+  .wcol .d b { display: block; font: 600 11px "JetBrains Mono", monospace; color: var(--dim); text-align: center; }
+  .wcol.today .d, .wcol.today .d b { color: var(--text); }
+  .lbar { width: 14px; height: 40px; border-radius: 4px; background: rgba(255,255,255,.06); display: flex; align-items: flex-end; overflow: hidden; }
+  .lbar > div { width: 100%; background: rgba(255,122,138,.55); border-radius: 4px 4px 0 0; }
+  .kp { font: 700 8.5px Inter, sans-serif; padding: 1px 4px; border-radius: 3px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+  .hw { display: flex; gap: 2px; height: 5px; }
+  .hw i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .lanes { position: relative; margin-top: 6px; }
+  .lrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; height: 3px; margin-top: 1px; position: relative; }
+  .lrow > div { height: 3px; position: relative; }
+  .lrow .cap { position: absolute; right: 0; top: -1.5px; width: 6px; height: 6px; transform: rotate(45deg); }
+  .lkey { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 7px; font: 600 9.5px Inter, sans-serif; }
+  .q { padding: 10px 12px; margin-top: 8px; }
+  .q .qt { font-size: 12.5px; margin-bottom: 7px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .foot .sp { flex: 1; }
+  .pdots { display: flex; gap: 5px; }
+  .pdots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.2); }
+  .pdots span.on { background: var(--accent); width: 16px; border-radius: 3px; }
+  .tl { position: relative; padding-left: 46px; }
+  .tl .h { position: absolute; left: 0; width: 38px; text-align: right; font: 500 10.5px "JetBrains Mono", monospace; color: var(--meta); padding-top: 6px; }
+  .blk { border-radius: 8px; padding: 6px 9px; font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; }
+  .blk.school { background: rgba(255,255,255,.05); color: var(--meta); }
+  .blk.task { background: rgba(255,122,138,.09); }
+  .blk.ev { background: rgba(255,255,255,.07); color: var(--dim); }
+  .blk.free { border: 1px dashed rgba(126,226,168,.4); color: var(--green); }
+  .pick { display: flex; align-items: center; gap: 9px; padding: 7px 10px; font-size: 12.5px; border-top: 1px solid rgba(255,255,255,.06); }
+  .pick:first-child { border-top: 0; }
+  .pick .cb { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid rgba(255,255,255,.3); display: grid; place-items: center; font-size: 10px; font-weight: 800; flex: none; }
+  .pick .cb.on { background: var(--accent); border-color: transparent; color: #2A0A10; }
+  .pick .t { flex: 1; min-width: 0; }
+  .pick .r { font: 500 11px "JetBrains Mono", monospace; color: var(--meta); }
+  .streak { display: flex; align-items: center; gap: 8px; padding: 9px 12px; margin-top: 10px; font-size: 12.5px; }
+  .streak svg { height: 22px; width: auto; overflow: visible; flex: none; }
+  .tp { padding: 8px 10px; display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+  .tp .k { font: 700 9px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--meta); width: 66px; flex: none; }
+  .infra { flex: 1; min-width: 0; max-width: 470px; }
+  .flow { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .fbox { padding: 9px 11px; font-size: 12px; color: var(--dim); }
+  .fbox b { color: var(--text); }
+  .fbox .mono { font-size: 11px; }
+  .arrow { text-align: center; color: var(--meta); font-size: 12px; line-height: 1; }
+  table.tps { border-collapse: collapse; margin-top: 14px; font-size: 11.5px; width: 100%; }
+  .tps td, .tps th { padding: 6px 6px; vertical-align: top; border-top: 1px solid rgba(255,255,255,.08); text-align: left; }
+  .tps th { font: 600 10px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--meta); border-top: 0; }
+  .tps td:first-child { font: 700 11px "JetBrains Mono", monospace; color: var(--accent); }
+  .tps .tpl { font: 500 10.5px "JetBrains Mono", monospace; color: var(--meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="tagline">Idea board · round 2 · Nov 29</span>
+  <h1>Morning brief: two pages</h1>
+  <p class="lede">Your pick: <b>B, split across two pages</b>. Page 1 is the overview: what's coming up and the next 7 days, with runways in the same colors as the calendar.
+    Page 2 is what to Lock in on today. Swipe or tap Next. Shown below with Monday Nov 30's data, then on a free Saturday, where Cosmo still has something useful to say.</p>
+
+  <h2>Monday Nov 30 · a busy week</h2>
+  <div class="row-of">
+    <div class="col"><span class="sec">Page 1 · Overview</span>
+      <div class="stage"><div class="aur"></div><div class="glass">
+        <div class="say"><div class="mascot">🐱</div>
+          <div class="bubble">Big week: <b>SAT Saturday</b>, and Unit 5 prep starts Thursday. SAT math first today, before robotics.</div></div>
+        <div class="sec" style="margin:14px 0 6px">Coming up</div>
+        <div class="keys" id="keysMon"></div>
+        <div class="sec" style="margin:14px 0 6px;display:flex;justify-content:space-between"><span>Next 7 days</span><span class="mono" style="letter-spacing:0;text-transform:none">13h 25m planned</span></div>
+        <div class="card wk" id="wkMon"></div>
+        <div class="card q"><div class="qt">Is <b>Debate tournament</b> (Dec 12) a big deal?</div>
+          <div class="chips"><span class="chip">Light</span><span class="chip">Normal</span><span class="chip on">Big</span><span class="chip">Huge</span></div></div>
+        <div class="card q"><div class="qt">It's Monday. <b>Anything big coming</b> in the next few weeks that isn't on your calendar?</div>
+          <div class="chips"><span class="chip">Add one</span><span class="chip">Nothing new</span></div></div>
+        <div class="foot"><span class="btn">Later</span><span class="sp"></span><span class="pdots"><span class="on"></span><span></span></span><span class="sp"></span><span class="btn primary">Next ›</span></div>
+      </div></div>
+    </div>
+    <div class="col"><span class="sec">Page 2 · Lock in on</span>
+      <div class="stage"><div class="aur"></div><div class="glass">
+        <div class="ptitle"><b>Today</b><span>2h 45m planned · 2h free</span></div>
+        <div class="tl" id="tlMon"></div>
+        <div class="sec" style="margin:12px 0 6px;display:flex;justify-content:space-between"><span>Focus on</span><span style="letter-spacing:0;text-transform:none">pick 1–3</span></div>
+        <div class="card" id="pickMon"></div>
+        <div class="card streak" id="stMon"></div>
+        <div class="foot"><span class="btn">‹</span><span class="sp"></span><span class="pdots"><span></span><span class="on"></span></span><span class="sp"></span><span class="btn">Lock in at 3:30</span><span class="btn primary">Lock in now</span></div>
+      </div></div>
+    </div>
+    <div class="note" style="max-width:360px">
+      <b>Page 1</b> answers "what's my week?". The <b>Coming up</b> cards show the countdown, prep done out of planned, and a bar in the deadline's runway color
+      showing how far into its runway you are. The <b>7-day strip</b> has one column per day with a load bar, ◆ key dates and homework dots.
+      Along the bottom, the runway lanes use the same colors and lane slots as the calendar, so you can see SAT and Qualifier prep overlapping, and Unit 5 starting Thursday.
+      Quick questions (weigh it, sort it, and on Mondays "anything big coming?") go away once answered.<br><br>
+      <b>Page 2</b> answers "what now?". It shows today's timeline with prep blocks in their runway colors and free gaps in green.
+      <b>Focus on</b> uses the same toggleFocus as Today: picking 1–3 puts them at the top of Today and they become the Lock in task.
+      The streak line uses the custom flame. <b>Lock in at 3:30</b> schedules it for the first prep block; <b>Lock in now</b> starts right away.
+    </div>
+  </div>
+
+  <h2>Saturday Dec 19 · nothing due</h2>
+  <div class="row-of">
+    <div class="col"><span class="sec">Page 1 · Overview</span>
+      <div class="stage"><div class="aur"></div><div class="glass">
+        <div class="say"><div class="mascot">🐱</div>
+          <div class="bubble">Finals are done and nothing's due today. <b>30 min on Wednesday's reading</b> keeps your 16-day blue streak going, then enjoy the formal.</div></div>
+        <div class="sec" style="margin:14px 0 6px">Worth knowing</div>
+        <div class="card tp"><span class="k">Get ahead</span><span>Ch. 20 reading is due Wed. 30m today frees up Tuesday.</span></div>
+        <div class="card tp" style="margin-top:5px"><span class="k">Yesterday</span><span>1h 40m focused, best run 52m.</span></div>
+        <div class="card tp" style="margin-top:5px"><span class="k">Best time</span><span>You focus best 7–9pm, but tonight's the formal. Try 2–4pm?</span></div>
+        <div class="sec" style="margin:14px 0 6px;display:flex;justify-content:space-between"><span>Next 7 days</span><span class="mono" style="letter-spacing:0;text-transform:none">2h 10m planned</span></div>
+        <div class="card wk" id="wkSat"></div>
+        <div class="foot"><span class="btn">Later</span><span class="sp"></span><span class="pdots"><span class="on"></span><span></span></span><span class="sp"></span><span class="btn primary">Next ›</span></div>
+      </div></div>
+    </div>
+    <div class="col"><span class="sec">Page 2 · Lock in on</span>
+      <div class="stage"><div class="aur"></div><div class="glass">
+        <div class="ptitle"><b>Today</b><span>nothing due · 8h free</span></div>
+        <div class="tl">
+          <div><span class="h">10:00</span><div class="blk free"><span>Free</span><span class="mono">→ 6:00</span></div></div>
+          <div><span class="h">7:00</span><div class="blk ev"><span>○ Winter formal</span><span class="mono">→ 11:00</span></div></div>
+        </div>
+        <div class="sec" style="margin:12px 0 6px;display:flex;justify-content:space-between"><span>Focus on (optional)</span><span style="letter-spacing:0;text-transform:none">get-ahead picks</span></div>
+        <div class="card">
+          <div class="pick"><span class="cb on">✓</span><span class="t">Ch. 20 reading <span style="color:var(--meta)">due Wed</span></span><span class="r">30m</span></div>
+          <div class="pick"><span class="cb"></span><span class="t">Chem final: go over mistakes</span><span class="r">20m</span></div>
+          <div class="pick"><span class="cb"></span><span class="t">College essay, first draft <span style="color:var(--meta)">due Jan 5</span></span><span class="r">45m</span></div>
+        </div>
+        <div class="card streak" id="stSat"></div>
+        <div class="foot"><span class="btn">‹</span><span class="sp"></span><span class="btn">Rest day</span><span class="btn">Lock in at 2:00</span><span class="btn primary">Lock in now</span></div>
+      </div></div>
+    </div>
+    <div class="infra">
+      <h3>Talking points: always something to say</h3>
+      <p class="note" style="max-width:none">Today the brief reads only the plan, so a free day comes out empty. Instead, CheckInBrief builds a <b>ranked list of facts</b>.
+        Each type has a fixed template, the model rewrites only the top two into the mascot's line, and the rest show as cards.
+        The list is <b>never empty</b>: streak status and a rest suggestion always qualify.</p>
+      <div class="flow">
+        <div class="card fbox"><b>Sources</b> · Planner (runways, prep) · Store (tasks due) · StatsQueries (yesterday, best window) · Streak · Calendar (events, habits)</div>
+        <div class="arrow">↓</div>
+        <div class="card fbox"><b>CheckInBrief.talkingPoints()</b> → <span class="mono">[TalkingPoint(kind, score, facts)]</span><br>
+          Score = how urgent × how new. Runways score by days left; anything said yesterday scores lower so it doesn't repeat.</div>
+        <div class="arrow">↓ top 2</div>
+        <div class="card fbox"><b>Model</b> gets pre-filled template lines and rewrites them as one or two sentences. Names, numbers and days are copied as-is; it doesn't make up clock times.
+          If the model fails, the template lines are shown as written.</div>
+        <div class="arrow">↓ the rest</div>
+        <div class="card fbox"><b>Cards</b> on page 1 ("Worth knowing" or Coming up) and get-ahead picks on page 2.</div>
+      </div>
+      <table class="tps">
+        <tr><th>#</th><th>Type · template</th><th>Example line</th></tr>
+        <tr><td>1</td><td>Nearest runway<div class="tpl">{name} in {d} days, prep {x}/{y}</div></td><td>Qualifier in 12 days, prep 0/4: start today?</td></tr>
+        <tr><td>2</td><td>Get ahead<div class="tpl">{task} due {day}; {m}m now frees {day−1}</div></td><td>Ch. 20 reading is due Wed. 30m today frees up Tuesday.</td></tr>
+        <tr><td>3</td><td>Yesterday recap<div class="tpl">{focused} focused, best run {run}</div></td><td>Yesterday: 1h 40m focused, best run 52m.</td></tr>
+        <tr><td>4</td><td>Streak<div class="tpl">{n}-day streak; {goal} keeps it</div></td><td>16-day streak. 2h today keeps it blue.</td></tr>
+        <tr><td>5</td><td>Best window<div class="tpl">you focus best {window}</div></td><td>You focus best 7–9pm. Lock in then?</td></tr>
+        <tr><td>6</td><td>Today's events, habits<div class="tpl">{event} at {time}; {habit} {k}/{n}</div></td><td>Winter formal at 7. Gym 2 of 3 this week.</td></tr>
+        <tr><td>7</td><td>Rest<div class="tpl">heavy week ahead ({h}h); rest is prep</div></td><td>Next week has 14h planned. An easy day today is fine.</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>Questions for you</h2>
+  <p class="lede">1) Should page 1 skip the quick questions on days without any, so it's shorter? 2) On free days, should "Rest day" pause the streak (a freeze) or just skip the nudges?
+    3) Should talking points ever repeat two days in a row (for example, the streak), or always rotate?</p>
+</div>
+
+<script>
+const RC = ["var(--r0)","var(--r1)","var(--r2)","var(--r3)"];
+const RCa = ["255,122,138","255,184,107","183,148,255","108,212,255"];
+// Coming up cards: [days, name, sub, lane, how far through the runway]
+document.getElementById("keysMon").innerHTML = [[5,"SAT","prep 1/5",0,.76],[10,"Unit 5 Exam","prep 0/3",3,0],[12,"Qualifier","prep 0/4",1,.43],[15,"Finals ×3","prep 0/6",2,.29]].map(([d,n,s,l,f]) =>
+  `<div class="card key"><div class="n" style="color:${RC[l]}">${d}<span style="font-size:11px">d</span></div><div class="l">${n}</div><div class="s">${s}</div>
+   <div class="runbar"><div style="width:${Math.max(f*100,4)}%;background:${RC[l]}"></div></div></div>`).join("");
+
+function week(cols, lanes, legend) {
+  let h = `<div class="wkg">` + cols.map(c => `<div class="wcol ${c.today ? "today" : ""}">
+    <span class="d">${c.wd}<b>${c.n}</b></span>
+    <div class="lbar"><div style="height:${Math.min(100, (c.load || 0) / 240 * 100)}%"></div></div>
+    <div style="height:13px;max-width:100%">${c.key ? `<span class="kp" style="${c.key[1]}">${c.key[0]}</span>` : ""}</div>
+    <div class="hw">${"<i></i>".repeat(c.hw || 0)}</div></div>`).join("") + `</div>`;
+  if (lanes.length) {   // [lane, fromCol, toCol, dueCol]; lane 0 drawn lowest, like the calendar
+    h += `<div class="lanes">` + lanes.map(([lane, from, to, due]) => `<div class="lrow">` + cols.map((c, i) => {
+      if (i < from || i > to) return `<div></div>`;
+      const a = Math.min(1, 0.3 + 0.7 * (1 - (due - i) / 14));
+      return `<div style="background:rgba(${RCa[lane]},${a.toFixed(2)})">${i === due ? `<span class="cap" style="background:${RC[lane]}"></span>` : ""}</div>`;
+    }).join("") + `</div>`).reverse().join("") + `</div>`;
+  }
+  return h + `<div class="lkey">${legend}</div>`;
+}
+const filled = l => `background:${RC[l]};color:#1b0a0d`;
+const mon = [
+  {wd:"Mon",n:30,load:150,today:true},{wd:"Tue",n:1,load:170,hw:2},{wd:"Wed",n:2,load:120,key:["◇ Quiz","color:var(--w1);box-shadow:inset 0 0 0 1px var(--w1)"]},
+  {wd:"Thu",n:3,load:200,hw:2},{wd:"Fri",n:4,load:160},{wd:"Sat",n:5,load:20,key:["◆ SAT",filled(0)]},{wd:"Sun",n:6,load:105},
+];
+const lg = (l, t) => `<span style="color:${RC[l]}">▬ ${t}</span>`;
+document.getElementById("wkMon").innerHTML = week(mon, [[0,0,5,5],[1,0,6,12],[2,0,6,15],[3,3,6,10]],
+  lg(0,"SAT Sat") + lg(1,"Qualifier Dec 12") + lg(2,"Finals Dec 15") + lg(3,"Unit 5 Dec 10"));
+const sat = [
+  {wd:"Sat",n:19,load:30,today:true},{wd:"Sun",n:20,load:0},{wd:"Mon",n:21,load:30},{wd:"Tue",n:22,load:40},{wd:"Wed",n:23,load:30,hw:1},
+  {wd:"Thu",n:24,load:0},{wd:"Fri",n:25,load:0,key:["Xmas","color:var(--green);background:rgba(126,226,168,.14)"]},
+];
+document.getElementById("wkSat").innerHTML = week(sat, [], `<span style="color:var(--green)">▬ Winter break from Mon · no key runways in the next 14 days</span>`);
+
+const blk = (h, cls, l, r, lane) => `<div><span class="h">${h}</span><div class="blk ${cls}"${lane !== undefined ? ` style="background:rgba(${RCa[lane]},.16);border:1px solid rgba(${RCa[lane]},.4)"` : ""}><span>${l}</span><span class="mono">${r}</span></div></div>`;
+document.getElementById("tlMon").innerHTML =
+  blk("8:00","school","School","→ 3:00") +
+  blk("3:30","prep",`<span style="color:${RC[0]}">◇</span> SAT math · heart of algebra`,"45m",0) +
+  blk("4:30","ev","○ Robotics","→ 6:00") +
+  blk("6:15","prep",`<span style="color:${RC[1]}">◇</span> Qualifier · scouting sheet`,"30m",1) +
+  blk("7:00","task",`● CFU 5.4, 5.7, 5.8 <span style="color:var(--meta)">due tmrw</span>`,"30m") +
+  blk("7:30","task",`● WS#4 Mechanical Energy <span style="color:var(--meta)">due tmrw</span>`,"40m") +
+  blk("8:30","free","Free","→ 10:30");
+const pick = (on, t, r) => `<div class="pick"><span class="cb ${on ? "on" : ""}">${on ? "✓" : ""}</span><span class="t">${t}</span><span class="r">${r}</span></div>`;
+document.getElementById("pickMon").innerHTML =
+  pick(true, `<span style="color:${RC[0]}">◇</span> SAT math · heart of algebra`, "45m") +
+  pick(true, "WS#4 Mechanical Energy", "40m") +
+  pick(false, "CFU 5.4, 5.7, 5.8", "30m") +
+  pick(false, `<span style="color:${RC[1]}">◇</span> Qualifier · scouting sheet`, "30m");
+
+const OUT = "M12 1.5C13.6 5 18.8 8.2 18.8 14.2A6.8 6.8 0 0 1 5.2 14.2C5.2 10.6 7.4 8.6 8.6 6.4C9.1 8.6 10.2 9.8 11.4 10C10.8 7 11.2 4.2 12 1.5Z";
+const IN  = "M12 9.5C13 11.6 15.4 13 15.4 16A3.4 3.4 0 0 1 8.6 16C8.6 14.2 9.8 13.2 10.6 12.2C10.9 13.2 11.4 13.6 12 13.7C11.7 12.2 11.7 10.8 12 9.5Z";
+const flame = (id, o, i) => `<svg viewBox="0 0 24 24"><defs><linearGradient id="${id}o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o[0]}"/><stop offset="1" stop-color="${o[1]}"/></linearGradient>
+  <linearGradient id="${id}i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${i[0]}"/><stop offset="1" stop-color="${i[1]}"/></linearGradient></defs>
+  <path d="${OUT}" fill="url(#${id}o)"/><path d="${IN}" fill="url(#${id}i)"/></svg>`;
+document.getElementById("stMon").innerHTML = flame("fm", ["#FFD36B","#FF4E3A"], ["#FFFBE6","#FFD36B"]) +
+  `<span><b>2h today</b> keeps your <b style="color:#FFD36B">12-day</b> streak. The picks above add up to 1h 25m.</span>`;
+document.getElementById("stSat").innerHTML = flame("fs", ["#7CC4FF","#2F6BFF"], ["#F4FBFF","#9ED8FF"]) +
+  `<span><b>2h today</b> keeps your <b style="color:#7CC4FF">16-day</b> blue streak. Or take a rest day.</span>`;
+</script>
+</body>
+</html>

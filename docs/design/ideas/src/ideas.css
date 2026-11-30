@@ -1,0 +1,53 @@
+/* Shared tokens for the Nov 29 idea boards. Colors match Sources/Cosmo/Theme/Theme.swift (crimson theme). */
+:root {
+  --stage: #0B0608; --text: #F6F0F2; --dim: rgba(246,240,242,.66); --meta: rgba(246,240,242,.62);
+  --accent: #FF7A8A; --red: #FF5C6C; --redSoft: #FF8A96; --amber: #FFB86B; --green: #7EE2A8;
+  --rampLow: #5A2430; --rampHigh: #FF7A8A; --hair: rgba(255,255,255,.12);
+  --w0: #9AA3AF; --w1: #FFB86B; --w2: #FF8A5C; --w3: #FF5C6C;   /* KeyBadge weights: light, normal, big, huge */
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #070405; color: var(--text); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+.page { max-width: 1480px; margin: 0 auto; padding: 40px 32px 80px; }
+h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+h2 { font-size: 18px; margin: 48px 0 6px; }
+h3 { font-size: 14px; margin: 0 0 4px; }
+.lede { color: var(--dim); max-width: 760px; margin: 0 0 8px; }
+.note { color: var(--meta); font-size: 12.5px; max-width: 420px; }
+.note b { color: var(--text); font-weight: 600; }
+.row-of { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; margin-top: 18px; }
+.col { display: flex; flex-direction: column; gap: 10px; }
+.tagline { display: inline-block; font: 600 11px Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.rec { color: var(--green); }
+
+/* The Cosmo panel: 440pt glass over the aurora. */
+.stage { position: relative; overflow: hidden; border-radius: 30px; background: var(--stage); padding: 14px; width: 468px; }
+.aur { position: absolute; inset: -10%; filter: blur(10px);
+  background: radial-gradient(45% 35% at 18% 12%, rgba(214,38,66,.55), transparent 70%),
+              radial-gradient(40% 40% at 88% 28%, rgba(140,22,70,.5), transparent 72%),
+              radial-gradient(60% 40% at 40% 95%, rgba(120,14,38,.6), transparent 70%); }
+.glass { position: relative; width: 440px; padding: 18px; border-radius: 26px; background: rgba(28,20,24,.56);
+  backdrop-filter: blur(30px) saturate(170%); border: 1px solid var(--hair);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 30px 80px rgba(0,0,0,.55); }
+.card { background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; }
+.sec { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--meta); }
+.chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); color: var(--dim); }
+.chip.on { background: rgba(255,255,255,.14); color: var(--text); }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.06); }
+.seg span { font-size: 11.5px; padding: 3px 10px; border-radius: 7px; color: var(--dim); }
+.seg span.on { background: rgba(255,255,255,.13); color: var(--text); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 9px; font: 600 12px Inter, sans-serif;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); color: var(--text); }
+.btn.primary { background: var(--accent); color: #2A0A10; border-color: transparent; }
+
+/* Menu bar strips */
+.bar { display: flex; align-items: center; justify-content: flex-end; gap: 14px; height: 30px; padding: 0 14px; border-radius: 8px; font: 500 13px -apple-system, sans-serif; }
+.bar.dark { background: rgba(40,36,40,.92); color: #fff; }
+.bar.light { background: rgba(236,236,238,.95); color: #111; }
+.bar .ghost { opacity: .55; }
+
+/* Round 2: runway colors (one per key deadline, separate from weight colors) + shared mascot. */
+:root { --r0: #FF7A8A; --r1: #FFB86B; --r2: #B794FF; --r3: #6CD4FF; }
+.mascot { width: 44px; height: 44px; border-radius: 12px; flex: none; background: radial-gradient(circle at 50% 40%, rgba(255,184,107,.35), rgba(255,255,255,.05)); display: grid; place-items: center; font-size: 22px; }
+.mascot.sm { width: 30px; height: 30px; border-radius: 9px; font-size: 16px; }
+.rpill { display: inline-flex; align-items: center; gap: 4px; font: 700 10px Inter, sans-serif; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }

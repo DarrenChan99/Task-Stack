@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Month as calendar</title>
+<link rel="stylesheet" href="ideas.css">
+<style>
+  .mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .mtitle { font-size: 13px; font-weight: 600; color: var(--meta); }
+  .rlegend { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .rlegend .rpill { font-size: 10.5px; padding: 2px 8px; border: 1px solid transparent; }
+  .rlegend .rpill.hl { border-color: currentColor; box-shadow: 0 0 0 2px rgba(255,255,255,.06); }
+  .rlegend .rpill.dim { opacity: .35; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .wd { font: 500 10px "JetBrains Mono", monospace; color: var(--meta); text-align: center; padding-bottom: 2px; }
+  .cell { position: relative; height: 72px; border-radius: 8px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); padding: 3px 3px 0; overflow: hidden; }
+  .cell .load { position: absolute; inset: 0; border-radius: 7px; pointer-events: none; }
+  .cell .n { position: relative; display: block; font: 500 10.5px "JetBrains Mono", monospace; color: var(--dim); height: 13px; }
+  .cell .mo { font: 700 8.5px Inter, sans-serif; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; margin-right: 3px; }
+  .cell.today { border-color: rgba(255,255,255,.55); }
+  .cell.today .n { color: var(--text); font-weight: 700; }
+  .cell.past { opacity: .4; }
+  .cell.sel { box-shadow: 0 0 0 1.5px var(--text) inset; }
+  .holi { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(126,226,168,.75); }
+  .pl { position: relative; display: block; font-size: 8px; letter-spacing: -.2px; line-height: 12px; height: 13px; margin-top: 2px; padding: 0 2px; border-radius: 3px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl.dlf { color: #1b0a0d; font-weight: 700; }
+  .pl.dlo { font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
+  .pl.task { color: var(--accent); background: rgba(255,122,138,.12); }
+  .pl.ev { color: var(--dim); background: rgba(255,255,255,.07); }
+  .pl.prep { font-weight: 600; display: flex; gap: 2px; }
+  .pl.prep b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .pl.prep em { flex: none; font: 600 7.5px "JetBrains Mono", monospace; line-height: 12px; opacity: .85; }
+  .pl.dim, .lane.dim { opacity: .22 !important; }
+  .more { position: absolute; right: 4px; top: 3px; font: 600 9px "JetBrains Mono", monospace; color: var(--meta); }
+  .lane { position: absolute; left: 0; right: 0; height: 3px; }
+  .lane.first { left: 3px; border-radius: 2px 0 0 2px; }
+  .cap { position: absolute; right: 2px; width: 6px; height: 6px; transform: rotate(45deg); }
+  .wklabel { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font: 600 10px Inter, sans-serif; color: var(--meta); margin: 5px 0 1px; }
+  .wklabel .rpill { font-size: 9.5px; }
+  .detail { margin-top: 12px; padding: 12px; }
+  .ag-day { font-size: 12px; font-weight: 600; margin: 10px 0 4px; display: flex; justify-content: space-between; }
+  .ag-day:first-child { margin-top: 0; }
+  .ag-day span { font: 500 11px "JetBrains Mono", monospace; color: var(--meta); }
+  .ag { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 3px 0; }
+  .ag .g { width: 14px; text-align: center; font-size: 10px; }
+  .ag .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag .r { font: 500 11px "JetBrains Mono", monospace; color: var(--meta); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--dim); margin-top: 14px; }
+  .legend i { font-style: normal; display: inline-block; width: 16px; text-align: center; }
+  .zoomwrap { display: flex; gap: 28px; align-items: flex-end; margin-top: 18px; }
+  .zoom { zoom: 2.6; width: 60px; }
+  .zlab { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--dim); }
+  .zlab div { display: flex; align-items: center; gap: 8px; }
+  .zlab i { display: inline-block; width: 26px; height: 3px; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="tagline">Idea board · round 2 · Nov 29</span>
+  <h1>Month as your calendar: pills + runway lanes</h1>
+  <p class="lede">Your pick: <b>A + C</b>. Every day shows up to 2 pills, then "+N". Every key deadline gets its own <b>runway lane</b>, a thin colored line along the bottom of each day
+    leading up to it. Lanes are built to overlap: SAT, the Robotics Qualifier, Unit 5 and finals all run at once on Dec 3–5 and each stays readable.</p>
+
+  <div class="legend">
+    <span><i style="color:var(--r0)">◆</i>Huge deadline: pill filled in its runway color</span>
+    <span><i style="color:var(--r3)">◇</i>Big / normal deadline: outlined pill</span>
+    <span><i style="color:var(--r1)">◇</i>Prep pill: which runway this day's prep is for</span>
+    <span><i style="color:var(--accent)">●</i>Homework (CFU, WS)</span>
+    <span><i style="color:var(--dim)">○</i>Event</span>
+    <span><i style="color:var(--green)">▬</i>Holiday / break</span>
+    <span><i>▦</i>Cell shade = planned work</span>
+  </div>
+
+  <h2>Month · All</h2>
+  <div class="row-of">
+    <div class="col">
+      <div class="stage"><div class="aur"></div><div class="glass" id="main"></div></div>
+    </div>
+    <div class="col">
+      <div class="stage"><div class="aur"></div><div class="glass" id="hl"></div></div>
+    </div>
+    <div class="note" style="max-width:380px">
+      <b>Left: All.</b> Homework, prep, events and deadlines. Pill order is deadline → prep → homework → event. Today is Mon Nov 30, and Dec 3 is selected.<br><br>
+      <b>Right: Key, with "Qualifier" tapped in the legend.</b> Its lane and its ◇ pills stay bright and everything else dims, so you can follow one runway through the month.
+      Tap it again to clear. Key hides homework and school periods.<br><br>
+      <b>Lanes:</b> up to 4 per day, each <b>3px with a 1px gap</b>. A deadline takes the lowest free lane when its runway starts and <b>keeps it until the due date</b>, so a line never jumps rows.
+      A lane gets brighter as the date gets closer and ends in a small ◆ cap on the due day. Its color comes from its lane: coral, amber, violet, cyan.
+      Those colors are kept apart from the weight colors so they don't get confused.<br><br>
+      <b>Runway lengths:</b> huge deadlines get 21 days, big ones get 7, normal ones get none.<br><br>
+      <b>Week label:</b> one mini-pill per runway active that week, with days left as of that week's first day (or today).
+      If more than 4 overlap, the extra ones aren't drawn as lanes; the label ends in "+1" instead:
+      <div class="wklabel" style="margin-top:6px" id="plus1"></div>
+    </div>
+  </div>
+
+  <h2>Zoom: one 4-lane day (Thu Dec 3)</h2>
+  <div class="zoomwrap">
+    <div class="zoom" id="zoom"></div>
+    <div class="zlab" id="zlab"></div>
+  </div>
+</div>
+
+<script>
+const W = ["S","M","T","W","T","F","S"];
+const D = (m, d) => new Date(2026, m, d);
+const days = [...Array(35)].map((_, i) => D(10, 29 + i));
+const today = D(10, 30);
+const key = d => `${d.getMonth()+1}/${d.getDate()}`;
+const diff = (a, b) => Math.round((b - a) / 864e5);
+const RC = ["var(--r0)","var(--r1)","var(--r2)","var(--r3)"];
+const RCa = ["255,122,138","255,184,107","183,148,255","108,212,255"];
+
+// Key deadlines → runways. Huge = 21 days, big = 7.
+const runways = [
+  {name:"SAT",         short:"SAT",    due:D(11,5),  end:D(11,5),  w:3},
+  {name:"Qualifier",   short:"Qual",   due:D(11,12), end:D(11,12), w:3},
+  {name:"Finals",      short:"Fin", due:D(11,15), end:D(11,17), w:3},
+  {name:"Unit 5 Exam", short:"U5",     due:D(11,10), end:D(11,10), w:2},
+];
+runways.forEach(r => { r.start = new Date(r.due - (r.w >= 3 ? 21 : 7) * 864e5); });
+// Interval coloring: by start date, take the lowest lane that's free; keep it to the end.
+const laneEnd = [];
+[...runways].sort((a, b) => a.start - b.start).forEach(r => {
+  let l = laneEnd.findIndex(e => e < r.start);
+  if (l < 0) l = laneEnd.length;
+  laneEnd[l] = r.end; r.lane = l;
+});
+const R = n => runways.find(r => r.short === n);
+
+// [kind, label, extra]: dl(weight, runway), prep(runway, min), task, ev(time), holi
+const data = {
+  "11/30": [["prep","SAT",45],["ev","Robotics","3:30"]],
+  "12/1":  [["prep","SAT",45],["prep","Qual",30],["task","CFU 5.4, 5.7, 5.8"],["task","WS#4 Mech. Energy"]],
+  "12/2":  [["dl","Quiz",1],["prep","Qual",60],["ev","Dentist","4:00"]],
+  "12/3":  [["prep","SAT",60],["prep","U5",30],["task","CFU 5.6, 5.10"],["task","WS#5 Power"]],
+  "12/4":  [["prep","SAT",30],["prep","Qual",45],["ev","Robotics","3:30"]],
+  "12/5":  [["dl","SAT",3,"SAT"]],
+  "12/6":  [["prep","Qual",60],["prep","Fin",45]],
+  "12/7":  [["prep","U5",45],["ev","Robotics","3:30"]],
+  "12/8":  [["prep","U5",45],["prep","Qual",30],["task","WS#6 Orbits"]],
+  "12/9":  [["prep","U5",60],["prep","Qual",30]],
+  "12/10": [["dl","Unit 5",2,"U5"],["prep","Qual",45]],
+  "12/11": [["prep","Qual",45],["prep","Fin",30]],
+  "12/12": [["dl","Qual",3,"Qual"]],
+  "12/13": [["prep","Fin",90]],
+  "12/14": [["prep","Fin",90]],
+  "12/15": [["dl","AP Lang",3,"Fin"]],
+  "12/16": [["dl","Chem",3,"Fin"]],
+  "12/17": [["dl","APUSH",3,"Fin"]],
+  "12/19": [["ev","Winter formal","7:00"]],
+  "12/25": [["holi","Christmas"]],
+  "1/1":   [["holi","New Year's"]],
+};
+const holiSpan = d => d >= D(11,21) && d <= D(12,1);
+const load = {"11/30":90,"12/1":170,"12/2":120,"12/3":200,"12/4":160,"12/6":105,"12/7":120,"12/8":150,"12/9":180,"12/10":110,"12/11":140,"12/13":150,"12/14":200,"12/15":200,"12/16":160};
+const shade = m => `rgba(255,122,138,${(0.04 + 0.28 * Math.sqrt(Math.min((m||0) / 360, 1))).toFixed(3)})`;
+const order = {dl:0, prep:1, task:2, ev:3};
+
+function lanesHTML(d, hl) {
+  let h = "";
+  runways.forEach(r => {
+    if (d < r.start || d > r.end) return;
+    const span = diff(r.start, r.due), left = Math.max(0, diff(d, r.due));
+    const a = left === 0 ? 1 : 0.22 + 0.68 * (1 - left / span);
+    const bottom = 3 + r.lane * 4;
+    const dim = hl && hl !== r.short ? " dim" : "";
+    const first = diff(r.start, d) === 0 ? " first" : "";
+    h += `<div class="lane${dim}${first}" style="bottom:${bottom}px;background:rgba(${RCa[r.lane]},${a.toFixed(2)})"></div>`;
+    if (diff(d, r.end) === 0) h += `<div class="cap lane${dim}" style="bottom:${bottom - 1.5}px;height:6px;left:auto;background:${RC[r.lane]}"></div>`;
+  });
+  return h;
+}
+function cellHTML(d, {mode = "all", sel, hl} = {}) {
+  const k = key(d);
+  let items = (data[k] || []).filter(i => i[0] !== "holi");
+  if (mode === "key") items = items.filter(i => i[0] !== "task");
+  items.sort((a, b) => order[a[0]] - order[b[0]] || (b[2] || 0) - (a[2] || 0));
+  const cls = ["cell"];
+  if (diff(d, today) > 0) cls.push("past");
+  if (diff(d, today) === 0) cls.push("today");
+  if (sel && diff(d, sel) === 0) cls.push("sel");
+  let h = `<div class="${cls.join(" ")}"><div class="load" style="background:${shade(load[k])}"></div>`;
+  if (holiSpan(d)) h += `<div class="holi"></div>`;
+  h += `<span class="n">${d.getDate() === 1 ? `<span class="mo">${d.toLocaleString("en",{month:"short"})}</span>` : ""}${d.getDate()}</span>`;
+  items.slice(0, 2).forEach(i => {
+    const r = i[0] === "prep" ? R(i[1]) : i[0] === "dl" && i[3] ? R(i[3]) : null;
+    const dim = hl && (!r || r.short !== hl) ? " dim" : "";
+    if (i[0] === "dl" && r && i[2] >= 3) h += `<span class="pl dlf${dim}" style="background:${RC[r.lane]}">◆ ${i[1]}</span>`;
+    else if (i[0] === "dl") h += `<span class="pl dlo${dim}" style="color:${r ? RC[r.lane] : "var(--w1)"}">◇ ${i[1]}</span>`;
+    else if (i[0] === "prep") h += `<span class="pl prep${dim}" style="color:${RC[r.lane]};background:rgba(${RCa[r.lane]},.14)"><b>◇ ${i[1]}</b><em>${i[2]}m</em></span>`;
+    else h += `<span class="pl ${i[0]}${dim}">${i[0] === "task" ? "●" : "○"} ${i[1]}</span>`;
+  });
+  if (items.length > 2) h += `<span class="more">+${items.length - 2}</span>`;
+  return h + lanesHTML(d, hl) + `</div>`;
+}
+const rp = (r, txt, extra = "") => `<span class="rpill ${extra}" style="color:${RC[r.lane]};background:rgba(${RCa[r.lane]},.14)">${txt}</span>`;
+function weekLabel(row, hl) {
+  const ws = days[row * 7], we = days[row * 7 + 6], from = ws < today ? today : ws;
+  const act = runways.filter(r => r.start <= we && r.end >= from).sort((a, b) => a.due - b.due);
+  if (!act.length) return `<div class="wklabel"><span style="color:var(--green)">${row === 3 ? "Winter break starts" : "Winter break"}</span></div>`;
+  return `<div class="wklabel">` + act.map(r => {
+    const left = diff(from, r.due);
+    const txt = left > 0 ? `${r.name} ${left}d` : left === 0 ? `${r.name} today` : `${r.name} on`;
+    return rp(r, txt, hl && hl !== r.short ? "dim" : "");
+  }).join("") + `</div>`;
+}
+function legend(hl) {
+  return `<div class="rlegend">` + [...runways].sort((a, b) => a.due - b.due).map(r =>
+    rp(r, `● ${r.name} · ${r.due.toLocaleString("en",{month:"short",day:"numeric"})}`, hl ? (hl === r.short ? "hl" : "dim") : "")).join("") + `</div>`;
+}
+function grid(opts) {
+  let h = `<div class="grid">` + W.map(w => `<div class="wd">${w}</div>`).join("");
+  for (let r = 0; r < 5; r++) {
+    h += weekLabel(r, opts.hl);
+    for (let c = 0; c < 7; c++) h += cellHTML(days[r * 7 + c], opts);
+  }
+  return h + `</div>`;
+}
+const header = mode => `<div class="mhead"><span class="mtitle">Nov 29 – Jan 2</span><span class="seg"><span${mode === "key" ? ` class="on"` : ""}>Key</span><span${mode === "all" ? ` class="on"` : ""}>All</span></span></div>`;
+const g = (c, s) => `<span class="g" style="color:${c}">${s}</span>`;
+const detail = `<div class="card detail">
+  <div class="ag-day">Thu, Dec 3<span>3h 20m planned</span></div>
+  <div class="ag">${g(RC[R("SAT").lane],"◇")}<span class="t">SAT prep · reading &amp; writing</span><span class="r">4:00 · 60m</span></div>
+  <div class="ag">${g(RC[R("U5").lane],"◇")}<span class="t">Unit 5 prep · review 5.1–5.6</span><span class="r">5:15 · 30m</span></div>
+  <div class="ag">${g("var(--accent)","●")}<span class="t">CFU 5.6, 5.10, 5.11</span><span class="r">due</span></div>
+  <div class="ag">${g("var(--accent)","●")}<span class="t">WS#5 Power</span><span class="r">due</span></div>
+  <div class="ag" style="gap:4px;flex-wrap:wrap;padding-top:6px">${[...runways].sort((a,b)=>a.due-b.due).map(r => rp(r, `${r.name} ${diff(D(11,3), r.due)}d`)).join("")}</div>
+  <div class="ag-day">Fri, Dec 4<span>2h 40m planned</span></div>
+  <div class="ag">${g(RC[R("SAT").lane],"◇")}<span class="t">SAT prep · light review, sleep early</span><span class="r">30m</span></div>
+  <div class="ag">${g(RC[R("Qual").lane],"◇")}<span class="t">Qualifier prep · drive-team practice</span><span class="r">45m</span></div>
+  <div class="ag">${g("var(--dim)","○")}<span class="t">Robotics</span><span class="r">3:30</span></div>
+</div>`;
+const sel = D(11, 3);
+document.getElementById("main").innerHTML = header("all") + legend() + grid({mode:"all", sel}) + detail;
+document.getElementById("hl").innerHTML = header("key") + legend("Qual") + grid({mode:"key", hl:"Qual"});
+document.getElementById("zoom").innerHTML = cellHTML(sel, {mode:"all"});
+document.getElementById("zlab").innerHTML = [...runways].sort((a, b) => b.lane - a.lane).map(r =>
+  `<div><i style="background:${RC[r.lane]}"></i>Lane ${r.lane + 1} · <b style="color:${RC[r.lane]}">${r.name}</b> · ${diff(sel, r.due)} days left · started ${r.start.toLocaleString("en",{month:"short",day:"numeric"})}</div>`).join("")
+  + `<div style="color:var(--meta);margin-top:6px;max-width:440px">At 1× each lane is 3pt with a 1pt gap, so 4 lanes take 16pt along the bottom of the cell. The pills sit above them and never overlap.
+     SAT is the closest (2 days), so its lane is the brightest.</div>`;
+document.getElementById("plus1").innerHTML = rp(R("SAT"),"SAT 5d") + rp(R("Qual"),"Qualifier 12d") + rp(R("U5"),"Unit 5 10d") + rp(R("Fin"),"Finals 15d")
+  + `<span class="rpill" style="color:var(--text);background:rgba(255,255,255,.12)">+1</span>`;
+</script>
+</body>
+</html>
