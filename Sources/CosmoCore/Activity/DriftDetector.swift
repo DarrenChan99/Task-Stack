@@ -30,15 +30,7 @@ public enum DriftDetector {
         let segs = segments.filter { $0.start < now }.sorted { $0.start < $1.start }
         guard let current = segs.last, current.verdict == .off, now.timeIntervalSince(current.end) <= rules.grace else { return nil }
 
-        // Continuous streak, walking back from now. Short non-off blips and short gaps are skipped, not counted.
-        var streak: TimeInterval = 0
-        var edge = now
-        for s in segs.reversed() {
-            let end = min(s.end, now)
-            if edge.timeIntervalSince(end) > rules.grace { break }            // idle gap
-            if s.verdict == .off { streak += end.timeIntervalSince(s.start) } else if end.timeIntervalSince(s.start) > rules.grace { break }
-            edge = s.start
-        }
+        let streak = offStreak(segs, now: now, grace: rules.grace)
 
         let from = now.addingTimeInterval(-rules.window)
         var byLabel: [String: TimeInterval] = [:]
@@ -50,5 +42,18 @@ public enum DriftDetector {
 
         guard streak >= rules.continuous || total >= rules.total else { return nil }
         return Drift(label: current.label, minutes: Int(max(streak, total) / 60), key: current.key, title: current.title)
+    }
+
+    /// Continuous off-task seconds ending now (sorted segments up to now). Short non-off blips and short gaps are skipped, not counted.
+    public static func offStreak(_ segs: [ActivitySegment], now: Date, grace: TimeInterval) -> TimeInterval {
+        var streak: TimeInterval = 0
+        var edge = now
+        for s in segs.reversed() {
+            let end = min(s.end, now)
+            if edge.timeIntervalSince(end) > grace { break }            // idle gap
+            if s.verdict == .off { streak += end.timeIntervalSince(s.start) } else if end.timeIntervalSince(s.start) > grace { break }
+            edge = s.start
+        }
+        return streak
     }
 }

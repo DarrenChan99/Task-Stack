@@ -6,6 +6,7 @@ import SwiftUI
 /// Capture, Lock in (schedules, push, Distracting list), appearance, calendar, agents, general.
 struct SettingsView: View {
     @Bindable var model: AppModel
+    @State private var bedtime = 23
     @State private var strength = 3.0          // 1 Gentle … 3 Max; stored as push multiplier 4 - strength
     @State private var calendarId = ""
     @AppStorage("accent") private var accent = "crimson"
@@ -46,6 +47,10 @@ struct SettingsView: View {
                         Slider(value: $strength, in: 1...3).frame(width: 120).tint(Theme.text.opacity(0.8))
                         Text("Max").font(.system(size: 12)).foregroundStyle(Theme.meta).fixedSize()
                     }
+                }
+                row("Quiet after bedtime") {
+                    Stepper(Self.hourLabel(bedtime), value: $bedtime, in: 20...23)
+                        .font(Theme.mono(12)).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Distracting").font(.system(size: 13))
@@ -98,6 +103,7 @@ struct SettingsView: View {
         }
         .foregroundStyle(Theme.text)
         .onAppear {
+            bedtime = (try? model.store.setting("bedtimeHour")).flatMap { $0 }.flatMap(Int.init) ?? 23
             strength = 4 - ((try? model.store.setting("push")).flatMap(Double.init) ?? 1)
             calendarId = model.calendar?.targetCalendarId ?? ""
             schedules = (try? model.store.lockInSchedules()) ?? []
@@ -108,6 +114,7 @@ struct SettingsView: View {
             model.onLockInSettingsChanged()
         }
         .onChange(of: calendarId) { _, id in model.calendar?.targetCalendarId = id }
+        .onChange(of: bedtime) { _, h in try? model.store.setSetting("bedtimeHour", String(h)) }
         .onChange(of: strength) { _, v in try? model.store.setSetting("push", String(4 - v)) }
         .onChange(of: launchAtLogin) { _, on in
             do {
@@ -184,7 +191,9 @@ struct SettingsView: View {
         }
     }
 
-    private func row(_ label: String, @ViewBuilder _ control: () -> some View) -> some View {
+    private static func hourLabel(_ h: Int) -> String { "\(h - 12) pm" }
+
+    private func row(_ label: String,@ViewBuilder _ control: () -> some View) -> some View {
         HStack {
             Text(label).font(.system(size: 13))
             Spacer()

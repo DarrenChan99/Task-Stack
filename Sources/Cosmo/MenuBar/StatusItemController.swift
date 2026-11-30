@@ -13,6 +13,8 @@ final class StatusItemController {
     private var pulseOn = true
     private(set) var state: IconState = .solid
     /// Lock in shows a small lock beside the stripes.
+    /// Track A hint: the stripes tint amber while you're on an off-task app (not locked in).
+    var hint = false { didSet { if hint != oldValue { render() } } }
     var locked = false { didSet { if locked != oldValue { render() } } }
     /// Lock in meter: stripes fill bottom-up, left to right, with the level after the lock. nil = plain stripes.
     var meter: (fill: Double, level: Int, runMin: Int)? {
@@ -65,7 +67,7 @@ final class StatusItemController {
     private func render() {
         item.button?.alphaValue = 1
         let m = locked ? meter : nil
-        item.button?.image = Self.image(for: state, locked: locked, meter: m.map { ($0.fill, $0.level) })
+        item.button?.image = Self.image(for: state, locked: locked, meter: m.map { ($0.fill, $0.level) }, hint: hint && !locked)
         item.button?.setAccessibilityLabel(!locked ? "Cosmo" : m.map { "Cosmo, locked in, \($0.runMin) minute run, level \($0.level)" } ?? "Cosmo, locked in")
     }
 
@@ -79,7 +81,7 @@ final class StatusItemController {
     }
 
     /// nonisolated: NSImage may run the drawing handlers on any thread.
-    nonisolated static func image(for state: IconState, locked: Bool = false, meter: (fill: Double, level: Int)? = nil) -> NSImage {
+    nonisolated static func image(for state: IconState, locked: Bool = false, meter: (fill: Double, level: Int)? = nil, hint: Bool = false) -> NSImage {
         let red = NSColor(red: 1, green: 0x5C / 255, blue: 0x6C / 255, alpha: 1)
         if case .counter(let m) = state {
             let text = NSAttributedString(string: "\(m)m", attributes: [
@@ -95,6 +97,7 @@ final class StatusItemController {
                 return true
             }
         }
+        let amber = NSColor(red: 1, green: 0.72, blue: 0.25, alpha: 1)
         let lit = switch state { case .outline: 0; case .dot: 1; case .solid: 2; default: 3 }
         let lock = locked ? NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 8, weight: .bold)) : nil
@@ -117,7 +120,7 @@ final class StatusItemController {
                     stripe.fill()
                     NSGraphicsContext.restoreGraphicsState()
                 } else {
-                    (state == .alert ? red : NSColor.black.withAlphaComponent(i < lit ? 1 : 0.35)).setFill()
+                    (state == .alert ? red : hint ? amber.withAlphaComponent(i < lit ? 1 : 0.5) : NSColor.black.withAlphaComponent(i < lit ? 1 : 0.35)).setFill()
                     stripe.fill()
                 }
             }
@@ -126,7 +129,7 @@ final class StatusItemController {
             return true
         }
         // Template unless red, so the system tints it for light/dark menu bars (alpha carries dim vs lit).
-        img.isTemplate = state != .alert
+        img.isTemplate = state != .alert && !hint
         return img
     }
 }
