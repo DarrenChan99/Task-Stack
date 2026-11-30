@@ -87,7 +87,7 @@ struct CheckInView: View {
         return VStack(alignment: .leading, spacing: 3) {
             Text("\(days)d").font(Theme.mono(17, .bold)).foregroundStyle(c)
             Text(r.item.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            Text("prep \(prep.filter { $0.completedAt != nil }.count)/\(prep.count)").font(Theme.mono(9)).foregroundStyle(Theme.meta)
+            Text(prep.isEmpty ? "due \(r.due.formatted(.dateTime.weekday(.abbreviated)))" : "prep \(prep.filter { $0.completedAt != nil }.count)/\(prep.count)").font(Theme.mono(9)).foregroundStyle(Theme.meta)
             GeometryReader { g in
                 Capsule().fill(Color.white.opacity(0.1))
                 Capsule().fill(c).frame(width: g.size.width * done)
@@ -235,10 +235,12 @@ struct CheckInView: View {
                     .buttonStyle(.plain)
                 }
             }
-            // ponytail: plain text until the FlameView lands; the merger swaps it in.
-            Text(facts.streakDays > 0 ? "🔥 \(facts.streakDays)-day streak. \(lines.lockIn)" : lines.lockIn)
-                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
+            HStack(alignment: .top, spacing: 8) {
+                if facts.streakDays > 0 { FlameView(days: facts.streakDays, size: 16) }
+                Text(facts.streakDays > 0 ? "\(facts.streakDays)-day streak. \(lines.lockIn)" : lines.lockIn)
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
         }
     }
 

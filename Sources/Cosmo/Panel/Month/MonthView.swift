@@ -69,12 +69,15 @@ struct MonthView: View {
     /// Tap a runway to follow it through the month; the others dim. Tap again to clear.
     private func legend(_ rw: Runways.Result) -> some View {
         HStack(spacing: 6) {
-            ForEach(rw.runways) { r in
+            // The 4 nearest by due date; lanes get reused later in the month, so the full list can run past one row.
+            let near = rw.runways.sorted { $0.due < $1.due }.prefix(4)
+            ForEach(Array(near)) { r in
                 Button { highlight = highlight == r.id ? nil : r.id } label: {
-                    chip("● \(r.item.title) · \(r.due.formatted(.dateTime.month(.abbreviated).day()))", color(r), id: r.id)
+                    chip("● \(short(r.item.title))", color(r), id: r.id)
                 }.buttonStyle(.plain)
             }
-            if rw.overflow > 0 { chip("+\(rw.overflow)", Theme.meta) }
+            let more = rw.runways.count - near.count + rw.overflow
+            if more > 0 { chip("+\(more)", Theme.meta) }
         }
         .lineLimit(1)
     }

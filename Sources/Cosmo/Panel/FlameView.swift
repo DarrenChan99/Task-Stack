@@ -103,17 +103,18 @@ struct FlameView: View {
     }
 }
 
-/// Teardrop with a leaning tip, drawn in the unit square.
+/// Flame with a leaning tip and a side tongue (the notch on the left is what keeps it from reading as a drop), unit square.
 struct FlameShape: Shape {
     func path(in r: CGRect) -> Path {
         func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
         var path = Path()
         path.move(to: p(0.54, 0))
-        path.addCurve(to: p(0.88, 0.64), control1: p(0.62, 0.26), control2: p(0.88, 0.42))
-        path.addCurve(to: p(0.5, 1), control1: p(0.88, 0.84), control2: p(0.72, 1))
-        path.addCurve(to: p(0.12, 0.64), control1: p(0.28, 1), control2: p(0.12, 0.84))
-        path.addCurve(to: p(0.36, 0.26), control1: p(0.12, 0.48), control2: p(0.22, 0.4))
-        path.addCurve(to: p(0.54, 0), control1: p(0.4, 0.18), control2: p(0.48, 0.1))
+        path.addCurve(to: p(0.87, 0.6), control1: p(0.62, 0.22), control2: p(0.9, 0.36))
+        path.addCurve(to: p(0.5, 1), control1: p(0.87, 0.84), control2: p(0.71, 1))
+        path.addCurve(to: p(0.13, 0.62), control1: p(0.29, 1), control2: p(0.13, 0.84))
+        path.addCurve(to: p(0.25, 0.27), control1: p(0.13, 0.46), control2: p(0.19, 0.35))   // side tongue tip
+        path.addCurve(to: p(0.38, 0.45), control1: p(0.29, 0.36), control2: p(0.33, 0.43))   // notch
+        path.addCurve(to: p(0.54, 0), control1: p(0.41, 0.27), control2: p(0.47, 0.12))
         path.closeSubpath()
         return path
     }
