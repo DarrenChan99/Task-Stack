@@ -153,6 +153,12 @@ public enum RuleParser {
 
     // MARK: dates
 
+    /// The next `hour`:`minute` on a 12-hour clock (morning or evening), today or tomorrow.
+    static func nextClock(hour: Int, minute: Int, now: Date, calendar: Calendar) -> Date? {
+        let today = [hour, hour + 12].map { at($0 * 60 + minute, on: now, calendar: calendar) }
+        return (today + today.map { calendar.date(byAdding: .day, value: 1, to: $0)! }).filter { $0 > now }.min()
+    }
+
     static func takeDate(from text: inout String, now: Date, calendar: Calendar) -> Date? {
         if let m = take(#"\bin\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h)\b"#, from: &text), let n = Double(m[1]) {
             return now.addingTimeInterval(m[2].hasPrefix("h") ? n * 3600 : n * 60)
@@ -172,6 +178,10 @@ public enum RuleParser {
             if phrase.range(of: timeToken, options: [.regularExpression, .caseInsensitive]) == nil {
                 let minute = takeTime(from: &text, pmBias: false) ?? defaultDayMinute
                 date = at(minute, on: date, calendar: calendar)
+            } else if phrase.range(of: #"^\s*(at\s+)?\d{1,2}(:\d{2})?\s*$"#, options: .regularExpression) != nil {
+                // "at 8" with no am/pm: the detector picks today's 8:00 even when it's past; take the next 8 o'clock instead.
+                let c = calendar.dateComponents([.hour, .minute], from: date)
+                return nextClock(hour: c.hour! % 12, minute: c.minute!, now: now, calendar: calendar)
             } else if phrase.range(of: #"^\s*(at\s+)?(\d{1,2}(:\d{2})?\s*(am|pm)|noon|midnight)\s*$"#,
                                    options: [.regularExpression, .caseInsensitive]) != nil, date < now {
                 date = calendar.date(byAdding: .day, value: 1, to: date)!   // a bare time already past means tomorrow
@@ -191,9 +201,7 @@ public enum RuleParser {
         // "at 8" / "8:00" with no am/pm: the next 8 o'clock, morning or evening.
         if let m = take(#"\bat\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(am|pm))"#, from: &text)
             ?? take(#"\b(\d{1,2}):(\d{2})\b(?!\s*(am|pm))"#, from: &text), let h = Int(m[1]), (1...12).contains(h) {
-            let minute = Int(m[2]) ?? 0
-            let today = [h % 12, h % 12 + 12].map { at($0 * 60 + minute, on: now, calendar: calendar) }
-            return (today + today.map { calendar.date(byAdding: .day, value: 1, to: $0)! }).filter { $0 > now }.min()
+            return nextClock(hour: h % 12, minute: Int(m[2]) ?? 0, now: now, calendar: calendar)
         }
         if let minute = takeTime(from: &text, pmBias: false) {
             let date = at(minute, on: now, calendar: calendar)
