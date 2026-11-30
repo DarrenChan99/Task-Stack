@@ -1,78 +1,149 @@
 import CosmoCore
 import SwiftUI
 
-/// Today's plan → Is this a big deal? → calendar sort → Anything big coming? (Mondays) → Lock in.
+/// Where the check-in opens: `.lockIn` is page 2; every other step lives on page 1 (the weigh/sort/big quick-question cards).
 enum CheckInStep: Int, CaseIterable { case plan, weigh, sort, big, lockIn }
 
-/// The daily check-in, an overlay inside the panel like Settings: the mascot talks one line per step.
+/// The daily check-in, an overlay inside the panel like Settings, in two pages: Overview (what's coming, the next 7 days, quick
+/// questions) and Lock in on (today's timeline, focus picks, streak). The mascot says the top two talking points.
 /// Lines come from the template at once; the model's lines swap in if they arrive within 6s (and are cached for the day).
-/// Steps without anything to ask (no weighs, nothing to sort, not Monday) are skipped.
 struct CheckInView: View {
     @Bindable var model: AppModel
     @State private var facts = CheckInBrief.Facts()
     @State private var lines = CheckInBrief.template(.init())
     @State private var draft = ""
     @State private var added: [String] = []
-    @State private var steps: [CheckInStep] = CheckInStep.allCases
+    @State private var page = 0
     @State private var loaded = false
-
-    private var step: CheckInStep { model.checkInStep }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                MascotView(state: .talk, scale: 3)
-                Text(line).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .card(14)
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.accent.opacity(0.35)))
-                    .id(step)
-                    .transition(.opacity)
-            }
-            content
+            if page == 0 { overview } else { lockIn }
             HStack {
-                Button("Skip today") { model.finishCheckIn() }.buttonStyle(CosmoButtonStyle(kind: .plain, height: 32, fontSize: 12))
+                if page == 0 {
+                    Button("Skip today") { model.finishCheckIn() }.buttonStyle(CosmoButtonStyle(kind: .plain, height: 32, fontSize: 12))
+                } else {
+                    Button { page = 0 } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(CosmoButtonStyle(kind: .plain, height: 32, fontSize: 12))
+                }
                 Spacer()
                 HStack(spacing: 5) {
-                    ForEach(steps, id: \.self) { s in
-                        Circle().fill(s == step ? Theme.accent : Color.white.opacity(0.2)).frame(width: 6, height: 6)
+                    ForEach(0..<2, id: \.self) { p in
+                        Capsule().fill(p == page ? Theme.accent : Color.white.opacity(0.2)).frame(width: p == page ? 14 : 6, height: 6)
                     }
                 }
                 Spacer()
-                if step == .lockIn {
+                if page == 1 {
                     Button("Lock in now") {
                         if !model.lockedIn { model.onToggleLockIn() }
                         model.finishCheckIn()
                     }.buttonStyle(CosmoButtonStyle(height: 32, fontSize: 12))
                     Button("Let's go") { model.finishCheckIn() }.buttonStyle(CosmoButtonStyle(kind: .primary, height: 32, fontSize: 12))
                 } else {
-                    Button("Next") { advance() }.buttonStyle(CosmoButtonStyle(kind: .primary, height: 32, fontSize: 12))
+                    Button("Next") { page = 1 }.buttonStyle(CosmoButtonStyle(kind: .primary, height: 32, fontSize: 12))
                 }
             }
         }
-        .animation(.easeOut(duration: 0.2), value: step)
+        .animation(.easeOut(duration: 0.2), value: page)
         .onAppear(perform: load)
     }
 
-    private var line: String {
-        switch step {
-        case .plan: lines.plan
-        case .weigh: model.toWeigh.count == 1 ? "Quick one: is “\(model.toWeigh[0].title)” a big deal?" : lines.weigh
-        case .sort: lines.sort
-        case .big: lines.big
-        case .lockIn: lines.lockIn
+    // MARK: Page 1 · Overview
+
+    private var rw: Runways.Result { Runways.build(model.items, now: model.now) }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                MascotView(state: .talk, scale: 3)
+                Text(lines.plan).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .card(14)
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.accent.opacity(0.35)))
+            }
+            if !rw.runways.isEmpty {
+                section("COMING UP")
+                HStack(spacing: 6) { ForEach(rw.runways.prefix(4)) { comingUp($0) } }
+            }
+            section("NEXT 7 DAYS")
+            weekStrip
+            weighCard
+            sortCard
+            bigCard
         }
     }
 
-    @ViewBuilder private var content: some View {
-        switch step {
-        case .plan:
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(model.groups.keyComing.prefix(3)) { KeyBadge(item: $0, now: model.now) }
-                ForEach(facts.top) { i in row(i.isFocus ? "scope" : "circle", i.title, Fmt.estimate(i.estimateMin)) }
+    private func section(_ t: String) -> some View {
+        Text(t).font(Theme.mono(10)).foregroundStyle(Theme.meta)
+    }
+
+    private func comingUp(_ r: Runway) -> some View {
+        let cal = Calendar.current
+        let days = Planner.daysLeft(r.due, now: model.now, calendar: cal)
+        let prep = model.items.filter { $0.prepParentId == r.id && $0.deletedAt == nil }
+        let span = max(r.due.timeIntervalSince(r.start), 1)
+        let done = min(max(cal.startOfDay(for: model.now).timeIntervalSince(r.start) / span, 0), 1)
+        let c = Theme.runway[r.colorSlot]
+        return VStack(alignment: .leading, spacing: 3) {
+            Text("\(days)d").font(Theme.mono(17, .bold)).foregroundStyle(c)
+            Text(r.item.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            Text("prep \(prep.filter { $0.completedAt != nil }.count)/\(prep.count)").font(Theme.mono(9)).foregroundStyle(Theme.meta)
+            GeometryReader { g in
+                Capsule().fill(Color.white.opacity(0.1))
+                Capsule().fill(c).frame(width: g.size.width * done)
+            }.frame(height: 3)
+        }
+        .padding(8).frame(maxWidth: .infinity, alignment: .leading).card(10)
+    }
+
+    /// One column per day: load bar, ◆ for key dates, a dot per homework item; runway lanes underneath (same slots as Month).
+    private var weekStrip: some View {
+        let today = Calendar.current.startOfDay(for: model.now)
+        let week = LoadCalculator.week(model.items, events: model.events, from: today, days: 7, now: model.now)
+        return VStack(spacing: 6) {
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(week) { d in
+                    VStack(spacing: 3) {
+                        Text(Fmt.weekday(d.day)).font(Theme.mono(9)).foregroundStyle(Theme.meta)
+                        Text(d.day.formatted(.dateTime.day())).font(Theme.mono(10, .bold))
+                        ZStack(alignment: .bottom) {
+                            Capsule().fill(Color.white.opacity(0.08))
+                            Capsule().fill(Theme.accent.opacity(0.8)).frame(height: max(3, 34 * MonthLoad.fraction(d.minutes)))
+                        }.frame(width: 8, height: 34)
+                        ForEach(d.keyItems.prefix(1)) { Text("◆").font(.system(size: 9)).foregroundStyle(runwayColor($0.id)) }
+                        HStack(spacing: 2) {
+                            ForEach(0..<min(3, d.items.filter { $0.kind == .task && $0.prepParentId == nil }.count), id: \.self) { _ in
+                                Circle().fill(Theme.accent).frame(width: 3, height: 3)
+                            }
+                        }.frame(height: 4)
+                    }.frame(maxWidth: .infinity)
+                }
             }
-        case .weigh:
-            VStack(spacing: 8) {
+            VStack(spacing: 1) {
+                ForEach(0..<Runways.lanes, id: \.self) { slot in
+                    HStack(spacing: 4) {
+                        ForEach(week) { d in
+                            if let r = rw.runways.first(where: { $0.colorSlot == slot && $0.covers(d.day) }) {
+                                Rectangle().fill(Theme.runway[slot]).opacity(r.opacity(on: d.day))
+                            } else { Color.clear }
+                        }
+                    }.frame(height: 3)
+                }
+            }
+        }
+        .padding(10).card(12)
+    }
+
+    private func runwayColor(_ id: Int64?) -> Color {
+        rw.runways.first { $0.id == id }.map { Theme.runway[$0.colorSlot] } ?? Theme.meta
+    }
+
+    // Quick questions: nothing's lost from the old step flow, they just sit on page 1 and only show when there's something to ask.
+
+    @ViewBuilder private var weighCard: some View {
+        if !model.toWeigh.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.toWeigh.count == 1 ? "Is “\(model.toWeigh[0].title)” a big deal?" : lines.weigh).font(.system(size: 13))
                 ForEach(model.toWeigh) { e in
                     VStack(alignment: .leading, spacing: 6) {
                         row("diamond", e.title, e.isAllDay ? Fmt.weekday(e.start) : "\(Fmt.weekday(e.start)) \(Fmt.time(e.start))")
@@ -83,12 +154,16 @@ struct CheckInView: View {
                             }
                         }
                     }
-                    .padding(10).card(12)
                 }
-                if model.toWeigh.isEmpty { Text("All weighed.").font(.system(size: 12)).foregroundStyle(Theme.meta) }
             }
-        case .sort:
-            VStack(spacing: 8) {
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
+        }
+    }
+
+    @ViewBuilder private var sortCard: some View {
+        if !model.toSort.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(lines.sort).font(.system(size: 13))
                 ForEach(model.toSort) { e in
                     VStack(alignment: .leading, spacing: 6) {
                         row("calendar", e.title, e.isAllDay ? Fmt.weekday(e.start) : "\(Fmt.weekday(e.start)) \(Fmt.time(e.start))")
@@ -99,12 +174,16 @@ struct CheckInView: View {
                                 .buttonStyle(CosmoButtonStyle(kind: .plain, height: 26, fontSize: 11, fill: true))
                         }
                     }
-                    .padding(10).card(12)
                 }
-                if model.toSort.isEmpty { Text("All sorted.").font(.system(size: 12)).foregroundStyle(Theme.meta) }
             }
-        case .big:
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
+        }
+    }
+
+    @ViewBuilder private var bigCard: some View {
+        if facts.askBig {
             VStack(alignment: .leading, spacing: 6) {
+                Text(lines.big).font(.system(size: 13))
                 ForEach(added, id: \.self) { row("checkmark", $0, "added", tint: Theme.green) }
                 TextField("", text: $draft, prompt: Text("SAT Dec 5, huge, weak at math").foregroundStyle(Theme.dim))
                     .textFieldStyle(.plain).font(.system(size: 13)).tint(Theme.accent)
@@ -117,8 +196,34 @@ struct CheckInView: View {
                         draft = ""
                     }
             }
-        case .lockIn:
-            let g = model.groups
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
+        }
+    }
+
+    // MARK: Page 2 · Lock in on
+
+    private var lockIn: some View {
+        let g = model.groups
+        let today = Calendar.current.startOfDay(for: model.now)
+        let day = LoadCalculator.week(model.items, events: model.events, from: today, days: 1, now: model.now)[0]
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Today").font(.system(size: 18, weight: .bold))
+                Spacer()
+                Text("\(Fmt.duration(facts.workMin)) planned · \(Fmt.duration(facts.freeMin)) free").font(Theme.mono(11)).foregroundStyle(Theme.meta)
+            }
+            VStack(spacing: 4) {
+                ForEach(day.events.filter { !$0.isAllDay }.sorted { $0.start < $1.start }, id: \.id) { e in
+                    row("circle", e.title, Fmt.time(e.start)).opacity(0.75)
+                }
+                ForEach(day.items.filter { $0.kind != .habit }) { i in
+                    row(i.prepParentId != nil ? "diamond" : "circle.fill", i.title, Fmt.estimate(i.estimateMin),
+                        tint: i.prepParentId != nil ? runwayColor(i.prepParentId) : Theme.accent)
+                }
+                if day.events.isEmpty && day.items.isEmpty { Text("Nothing planned").font(.system(size: 12)).foregroundStyle(Theme.meta) }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
+            section("FOCUS ON · pick 1–3")
             VStack(spacing: 4) {
                 ForEach(Array((g.focus + g.tasks).filter { $0.completedAt == nil }.prefix(5))) { i in
                     Button { toggleFocus(i) } label: {
@@ -130,6 +235,10 @@ struct CheckInView: View {
                     .buttonStyle(.plain)
                 }
             }
+            // ponytail: plain text until the FlameView lands; the merger swaps it in.
+            Text(facts.streakDays > 0 ? "🔥 \(facts.streakDays)-day streak. \(lines.lockIn)" : lines.lockIn)
+                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(12)
         }
     }
 
@@ -141,11 +250,6 @@ struct CheckInView: View {
         }
     }
 
-    private func advance() {
-        guard let i = steps.firstIndex(of: step), i + 1 < steps.count else { return }
-        model.checkInStep = steps[i + 1]
-    }
-
     private func toggleFocus(_ item: Item) {
         var i = item
         i.isFocus.toggle()
@@ -155,18 +259,17 @@ struct CheckInView: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
+        page = model.checkInStep == .lockIn ? 1 : 0
         let now = Date.now, cal = Calendar.current
-        let y0 = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now))!
+        let day0 = cal.startOfDay(for: now)
+        let y0 = cal.date(byAdding: .day, value: -1, to: day0)!
+        let recent = (try? model.store.segments(from: cal.date(byAdding: .day, value: -14, to: day0)!, to: now)) ?? []
         facts = CheckInBrief.facts(items: model.items, events: model.events,
-                                   yesterday: (try? model.store.segments(from: y0, to: cal.startOfDay(for: now))) ?? [],
-                                   checks: model.checks, weighCount: model.toWeigh.count, sortCount: model.toSort.count, now: now)
-        steps = CheckInStep.allCases.filter { s in
-            (s != .weigh || !model.toWeigh.isEmpty) && (s != .sort || !model.toSort.isEmpty) && (s != .big || facts.askBig)
-                || s == model.checkInStep
-        }
-        if !steps.contains(model.checkInStep) { model.checkInStep = .plan }
+                                   yesterday: recent.filter { $0.start >= y0 && $0.start < day0 },
+                                   checks: model.checks, weighCount: model.toWeigh.count, sortCount: model.toSort.count,
+                                   focusWindow: StatsQueries.bestFocusWindow(recent, now: now), now: now)
 
-        let key = "checkIn2.\(Store.dayKey(now))"   // v2: plan/weigh/sort/big/lockIn lines
+        let key = "checkIn3.\(Store.dayKey(now))"   // v3: plan = the top two talking points
         if let json = (try? model.store.setting(key)) ?? nil,
            let cached = try? JSONDecoder().decode(CheckInBrief.Lines.self, from: Data(json.utf8)) {
             lines = cached

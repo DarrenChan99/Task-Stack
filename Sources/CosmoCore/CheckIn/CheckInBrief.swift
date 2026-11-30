@@ -8,7 +8,10 @@ public enum CheckInBrief {
         public var daysLeft: Int
         /// Today's open prep block for it, if the Planner made one.
         public var blockMin: Int?
-        public init(title: String, daysLeft: Int, blockMin: Int?) { self.title = title; self.daysLeft = daysLeft; self.blockMin = blockMin }
+        public var prepDone = 0, prepTotal = 0
+        public init(title: String, daysLeft: Int, blockMin: Int?, prepDone: Int = 0, prepTotal: Int = 0) {
+            self.title = title; self.daysLeft = daysLeft; self.blockMin = blockMin; self.prepDone = prepDone; self.prepTotal = prepTotal
+        }
     }
 
     public struct Facts: Equatable, Sendable {
@@ -27,6 +30,12 @@ public enum CheckInBrief {
         public var weighCount = 0              // "Is this a big deal?" asks
         public var sortCount = 0
         public var streakDays = 0              // best running habit streak
+        /// Open tasks due in the next three days (prep blocks aside), soonest first. At most 2.
+        public var ahead: [Item] = []
+        public var focusWindow: Int?           // StatsQueries.bestFocusWindow start hour
+        public var nextEvent: String?          // "Winter formal at 7:00 PM"
+        public var habitsDone = 0, habitsTotal = 0
+        public var weekMin = 0                 // planned work over the 7 days after today
         public var askBig: Bool { weekday == 2 }
         public init() {}
     }
@@ -36,7 +45,8 @@ public enum CheckInBrief {
     }
 
     public static func facts(items: [Item], events: [CalendarEvent], yesterday: [ActivitySegment], checks: [String: Set<Int64>],
-                             weighCount: Int, sortCount: Int, now: Date, calendar: Calendar = .current) -> Facts {
+                             weighCount: Int, sortCount: Int, focusWindow: Int? = nil, now: Date,
+                             calendar: Calendar = .current) -> Facts {
         var f = Facts()
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
@@ -54,7 +64,13 @@ public enum CheckInBrief {
             .filter { (0...TodayGrouping.keyDays).contains($0.1) }
             .sorted { ($0.1, -$0.0.weight) < ($1.1, -$1.0.weight) }
             .prefix(3)
-            .map { i, d in Key(title: i.title, daysLeft: d, blockMin: blocks.first { $0.prepParentId == i.id }?.estimateMin) }
+            .map { (pair: (Item, Int)) -> Key in
+                let id: Int64? = pair.0.id
+                let prep: [Item] = items.filter { $0.deletedAt == nil && $0.prepParentId == id }
+                let done: Int = prep.filter { $0.completedAt != nil }.count
+                let block: Int? = blocks.first { $0.prepParentId == id }?.estimateMin
+                return Key(title: pair.0.title, daysLeft: pair.1, blockMin: block, prepDone: done, prepTotal: prep.count)
+            }
 
         let open = live.filter { $0.kind == .task && $0.prepParentId == nil }
         func rank(_ i: Item) -> Int? {
@@ -72,6 +88,17 @@ public enum CheckInBrief {
         f.meetingMin = events.filter { !$0.isAllDay && !$0.isRoutine && $0.end > from && $0.start < end }
             .map { Int(min($0.end, end).timeIntervalSince(max($0.start, from)) / 60) }.reduce(0, +)
         f.freeMin = max(0, Int(end.timeIntervalSince(from) / 60) - f.meetingMin)
+        let soon = calendar.date(byAdding: .day, value: 4, to: today)!
+        f.ahead = open.filter { $0.dueAt.map { $0 >= tomorrow && $0 < soon } == true }
+            .sorted { $0.dueAt! < $1.dueAt! }.prefix(2).map { $0 }
+        f.focusWindow = focusWindow
+        f.nextEvent = events.filter { !$0.isAllDay && !$0.isRoutine && $0.start > now && $0.start < tomorrow }
+            .min { $0.start < $1.start }.map { "\($0.title) at \($0.start.formatted(date: .omitted, time: .shortened))" }
+        let habits = live.filter { $0.kind == .habit && ($0.rule?.matches(today, calendar: calendar) ?? true) }
+        f.habitsTotal = habits.count
+        f.habitsDone = habits.filter { checks[Store.dayKey(today, calendar: calendar)]?.contains($0.id ?? -1) == true }.count
+        f.weekMin = LoadCalculator.week(items, events: events, from: tomorrow, days: 7, now: now, calendar: calendar)
+            .map(\.minutes).reduce(0, +)
         f.weighCount = weighCount
         f.sortCount = sortCount
         f.streakDays = StatsQueries.streaks(items, checks: checks, now: now, calendar: calendar).map(\.days).max() ?? 0
@@ -84,17 +111,42 @@ public enum CheckInBrief {
 
     static func when(_ days: Int) -> String { days == 0 ? "is today" : days == 1 ? "is tomorrow" : "in \(days) days" }
 
+    public struct Point: Equatable, Sendable {
+        public enum Kind: Int, Sendable { case runway, ahead, yesterday, streak, window, today, rest }
+        public var kind: Kind
+        public var score: Double
+        public var line: String
+    }
+
+    /// What's worth saying, best first. Never empty: a free day still gets a rest suggestion.
+    public static func points(_ f: Facts) -> [Point] {
+        var p: [Point] = []
+        if let k = f.keys.first {
+            p.append(Point(kind: .runway, score: 100 - Double(k.daysLeft),
+                           line: "\(k.title) \(when(k.daysLeft))" + (k.prepTotal > 0 ? ", prep \(k.prepDone)/\(k.prepTotal)" : "")
+                           + (k.blockMin.map { ": \(hours($0)) of prep today." } ?? ".")))
+        }
+        if let t = f.ahead.first, let due = t.dueAt {
+            p.append(Point(kind: .ahead, score: 60, line: "\(t.title) is due \(due.formatted(.dateTime.weekday(.wide))); "
+                           + "\(hours(t.estimateMin)) now gets you ahead."))
+        }
+        if f.yesterdayFocusedMin > 0 || f.yesterdayDone > 0 {
+            p.append(Point(kind: .yesterday, score: 40, line: "Yesterday: "
+                           + (f.yesterdayFocusedMin > 0 ? "\(hours(f.yesterdayFocusedMin)) focused, " : "") + "\(f.yesterdayDone) done."))
+        }
+        if f.streakDays >= 3 { p.append(Point(kind: .streak, score: 45, line: "\(f.streakDays)-day streak. Today keeps it going.")) }
+        if let w = f.focusWindow { p.append(Point(kind: .window, score: 35, line: "You focus best \(StatsQueries.hourRange(w)). Lock in then?")) }
+        if let e = f.nextEvent { p.append(Point(kind: .today, score: 50, line: e + ".")) }
+        else if f.habitsTotal > 0 { p.append(Point(kind: .today, score: 30, line: "Habits: \(f.habitsDone) of \(f.habitsTotal) done today.")) }
+        if f.weekMin >= 600 { p.append(Point(kind: .rest, score: 38, line: "Next week has \(hours(f.weekMin)) planned. Rest today is prep.")) }
+        p.append(Point(kind: .rest, score: 1, line: "Nothing pressing. An easy day is fine."))
+        return p.sorted { $0.score > $1.score }
+    }
+
     /// Always available, instant: Key commitments by urgency with today's prep, then tasks, overdue, work vs free time.
     public static func template(_ f: Facts) -> Lines {
         var plan = [f.hour < 12 ? "Morning!" : f.hour < 17 ? "Afternoon!" : "Evening!"]
-        for (n, k) in f.keys.enumerated() {
-            plan.append("\(k.title) \(when(k.daysLeft))" + (k.blockMin.map { ": \(hours($0)) of prep\(n == 0 ? " today" : "")." } ?? "."))
-        }
-        let titles = f.top.map(\.title).joined(separator: ", ")
-        plan.append(f.top.isEmpty ? (f.keys.isEmpty ? "Nothing on your list yet." : "Nothing else on the list.")
-                    : f.keys.isEmpty ? "Start with \(titles)." : "Then \(titles).")
-        if f.overdue > 0 { plan.append("\(f.overdue) overdue, worth clearing first.") }
-        plan.append(f.workMin > 0 ? "About \(hours(f.workMin)) of work, \(hours(f.freeMin)) free." : "About \(hours(f.freeMin)) free.")
+        plan += points(f).prefix(2).map(\.line)
         let weigh = f.weighCount == 1 ? "Quick one: is this a big deal?" : "Quick one: are these a big deal?"
         let sort = f.sortCount > 0 ? "\(f.sortCount) calendar thing\(f.sortCount == 1 ? "" : "s") I couldn't place. Quick sort?" : "Calendar's all sorted."
         let big = "Anything big coming I should know about? Tests, applications, trips."
@@ -106,8 +158,7 @@ public enum CheckInBrief {
         You are Cosmo, a small pixel mascot who is the user's personal assistant, walking them through their morning check-in. \
         Warm, brief, concrete. Never guilt-trip, never nag, no emoji.
         Reply with JSON only: {"plan":"...","lockIn":"..."}
-        plan = today's plan in order, at most 45 words: a short hello, then each big commitment soonest first \
-        as "<name> in N days: <prep> today", then the tasks, then work vs free time. \
+        plan = a short hello, then the two talking points below said as one or two natural sentences, at most 40 words. \
         Copy names, day counts and durations exactly as given; never shorten a name. No clock times, nothing invented.
         lockIn = one line (max 18 words) inviting them to pick one focus and lock in.
         """
@@ -122,6 +173,7 @@ public enum CheckInBrief {
             Big commitments, soonest first: \(keys.isEmpty ? "none" : keys.joined(separator: "; ")).
             Tasks: \(f.top.isEmpty ? "none" : f.top.map { "\"\($0.title)\"" }.joined(separator: "; ")). \(f.overdue) overdue.
             Work today: \(hours(f.workMin)). Free: \(hours(f.freeMin)). Best habit streak: \(f.streakDays) days.
+            Talking points, best first: \(points(f).prefix(2).map(\.line).joined(separator: " | "))
             """
     }
 
