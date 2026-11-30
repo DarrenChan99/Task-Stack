@@ -28,6 +28,17 @@ struct StatsView: View {
                 tile("Drifted", Fmt.duration(act.driftedMin), act.driftedMin > 0 ? Theme.red : Theme.text)
                 tile("Done", "\(done(in: interval))", Theme.text)
             }
+            HStack(spacing: 10) {
+                Text("🔥").font(.system(size: 20))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.focus.days == 1 ? "1-day focus streak" : "\(model.focus.days)-day focus streak").font(.system(size: 13, weight: .semibold))
+                    Text("\(Fmt.duration(model.focus.todayMin)) of \(Fmt.duration(model.focusGoalMin)) today")
+                        .font(Theme.mono(11)).foregroundStyle(Theme.meta)
+                }
+                Spacer()
+            }
+            .padding(12).card()
+            .accessibilityElement(children: .combine)
             FocusInsight(model: model)
             if let line = (try? model.store.setting("statsSummary")) ?? nil, !line.isEmpty {
                 HStack(spacing: 10) {

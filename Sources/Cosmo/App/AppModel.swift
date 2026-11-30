@@ -15,6 +15,12 @@ final class AppModel {
     var toast: Toast?
     var showSettings = false
     var lockedIn = false
+    /// Minutes of the unbroken on-task run while locked in (nil when off): "Locked in · 34m".
+    var lockRunMin: Int?
+    /// Daily focus goal (on-task minutes) behind the 🔥 day streak.
+    var focusGoalMin = 120 { didSet { try? store.setSetting("focusGoalMin", String(focusGoalMin)); refreshFocus() } }
+    /// Days in a row at the focus goal, and today's on-task minutes so far.
+    private(set) var focus: (days: Int, todayMin: Int) = (0, 0)
     var drifting = false
     @ObservationIgnored var onToggleLockIn: () -> Void = {}
     @ObservationIgnored var agents: AgentRunner?
@@ -66,8 +72,15 @@ final class AppModel {
             self.onItemsChanged()
         }
         clock = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.now = .now }
+            MainActor.assumeIsolated { self?.now = .now; self?.refreshFocus() }
         }
+        if let g = ((try? store.setting("focusGoalMin")) ?? nil).flatMap(Int.init) { focusGoalMin = g }
+        refreshFocus()
+    }
+
+    func refreshFocus() {
+        let segs = (try? store.segments(from: now.addingTimeInterval(-61 * 86_400), to: now)) ?? []
+        focus = StatsQueries.focusStreak(segs, goalMin: focusGoalMin, now: now)
     }
 
     var todayKey: String { Store.dayKey(now) }

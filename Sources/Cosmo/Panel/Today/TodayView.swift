@@ -31,7 +31,6 @@ enum Fmt {
 
 struct TodayView: View {
     @Bindable var model: AppModel
-    @State private var contentH: CGFloat = 0
     @State private var showComing = false
 
     var body: some View {
@@ -49,52 +48,48 @@ struct TodayView: View {
                 .buttonStyle(.plain)
                 .help("Calendar entries Cosmo couldn't place")
             }
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !g.keyComing.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) { ForEach(g.keyComing) { KeyRow(item: $0, model: model) } }
-                            .padding(.horizontal, 10).padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    if !g.prep.isEmpty {
-                        Section(icon: "diamond.fill", tint: Theme.accent, name: "Prep",
-                                total: Fmt.duration(g.prep.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
-                            VStack(spacing: 8) { ForEach(g.prep) { PrepCard(item: $0, model: model) } }
-                        }
-                    }
-                    if !g.focus.isEmpty {
-                        Section(icon: "scope", tint: Theme.amber, name: "Focus",
-                                total: Fmt.duration(g.focus.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
-                            VStack(spacing: 8) { ForEach(g.focus) { FocusCard(item: $0, model: model) } }
-                        }
-                    }
-                    if !g.tasks.isEmpty {
-                        Section(icon: "checkmark", tint: nil, name: "Tasks",
-                                total: Fmt.duration(g.tasks.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
-                            VStack(spacing: 0) { ForEach(g.tasks) { TaskRow(item: $0, model: model) } }
-                        }
-                    }
-                    if !g.habits.isEmpty {
-                        Section(icon: "arrow.triangle.2.circlepath", tint: Theme.green, name: "Habits",
-                                total: "\(g.habits.filter { model.checkedToday.contains($0.id!) }.count) of \(g.habits.count)") {
-                            VStack(spacing: 0) { ForEach(g.habits) { TaskRow(item: $0, model: model) } }
-                        }
-                    }
-                    let upcoming = model.upcoming
-                    if !upcoming.isEmpty {
-                        Section(icon: showComing ? "chevron.down" : "chevron.right", tint: nil, name: "Coming up",
-                                total: "\(upcoming.count)") {
-                            if showComing { VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, now: model.now) } } }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showComing.toggle() } }
-                        .accessibilityAddTraits(.isButton)
+            VStack(alignment: .leading, spacing: 14) {
+                if !g.keyComing.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(g.keyComing) { KeyRow(item: $0, model: model) } }
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                }
+                if !g.prep.isEmpty {
+                    Section(icon: "diamond.fill", tint: Theme.accent, name: "Prep",
+                            total: Fmt.duration(g.prep.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
+                        VStack(spacing: 8) { ForEach(g.prep) { PrepCard(item: $0, model: model) } }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentH = $0 }
+                if !g.focus.isEmpty {
+                    Section(icon: "scope", tint: Theme.amber, name: "Focus",
+                            total: Fmt.duration(g.focus.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
+                        VStack(spacing: 8) { ForEach(g.focus) { FocusCard(item: $0, model: model) } }
+                    }
+                }
+                if !g.tasks.isEmpty {
+                    Section(icon: "checkmark", tint: nil, name: "Tasks",
+                            total: Fmt.duration(g.tasks.filter { $0.completedAt == nil }.map(\.estimateMin).reduce(0, +))) {
+                        VStack(spacing: 0) { ForEach(g.tasks) { TaskRow(item: $0, model: model) } }
+                    }
+                }
+                if !g.habits.isEmpty {
+                    Section(icon: "arrow.triangle.2.circlepath", tint: Theme.green, name: "Habits",
+                            total: "\(g.habits.filter { model.checkedToday.contains($0.id!) }.count) of \(g.habits.count)") {
+                        VStack(spacing: 0) { ForEach(g.habits) { TaskRow(item: $0, model: model) } }
+                    }
+                }
+                let upcoming = model.upcoming
+                if !upcoming.isEmpty {
+                    Section(icon: showComing ? "chevron.down" : "chevron.right", tint: nil, name: "Coming up",
+                            total: "\(upcoming.count)") {
+                        if showComing { VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, now: model.now) } } }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showComing.toggle() } }
+                    .accessibilityAddTraits(.isButton)
+                }
             }
-            .frame(idealHeight: contentH)  // the panel's ideal height includes the whole list
             BottomPill(model: model)
         }
     }

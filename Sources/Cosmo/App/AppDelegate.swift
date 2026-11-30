@@ -49,6 +49,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         nags.lockIn = lockIn
         lockIn.onDrift = { [weak self] in self?.nags.drift($0) }
         lockIn.onChange = { [weak self] in self?.syncLockIn() }
+        lockIn.onRun = { [weak self] run in
+            guard let self else { return }
+            self.model.lockRunMin = run.map { Int($0 / 60) }
+            self.status.meter = run.map { r in
+                let m = Meter.levelFill(run: r, fullMin: self.lockIn.meterFullMin)
+                return (m.fill, m.level, Int(r / 60))
+            }
+        }
         model.onToggleLockIn = { [weak self] in self?.lockIn.toggle() }
         model.onLockInSettingsChanged = { [weak self] in self?.lockIn.refresh() }
         syncLockIn()
@@ -72,6 +80,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.refreshEvents()
         }
         model.onCheckInDone = { [weak self] in self?.panel.unpin() }
+        status.menu = { [weak self] in
+            let m = NSMenu()
+            guard let self else { return m }
+            m.addItem(menuItem(self.lockIn.isOn ? "Unlock" : "Lock in") { [weak self] in self?.lockIn.toggle() })
+            m.addItem(menuItem("Daily check-in") { [weak self] in self?.model.openCheckIn(); self?.panel.show() })
+            m.addItem(menuItem("Capture…") { [weak self] in self?.capture.open() })
+            m.addItem(menuItem("Settings…") { [weak self] in self?.model.showSettings = true; self?.panel.show() })
+            m.addItem(.separator())
+            m.addItem(menuItem("Relaunch Cosmo") { Self.relaunch() })
+            m.addItem(menuItem("Quit Cosmo", key: "q") { NSApp.terminate(nil) })
+            return m
+        }
         agents.start()
         nags.tick()
         Debug.iconSheetIfRequested()
@@ -95,12 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.locked = lockIn.isOn
     }
 
-    /// Start of this month to +45 days, so Month sees everything. Triage imports deadlines/tasks as Items, keeps the rest
+    /// Start of this month (or week, if earlier) to +45 days, so Month's 5 rolling weeks see everything. Triage imports deadlines/tasks as Items, keeps the rest
     /// as context, and queues unknowns for the sorter (10s debounce, model only).
     private func refreshEvents() {
         guard let agents else { return }      // calendar access can answer before launch finishes
         let cal = Calendar.current
-        let events = calendar.events(from: cal.dateInterval(of: .month, for: .now)!.start,
+        let events = calendar.events(from: min(cal.dateInterval(of: .month, for: .now)!.start, cal.dateInterval(of: .weekOfYear, for: .now)!.start),
                                      to: cal.date(byAdding: .day, value: 45, to: cal.startOfDay(for: .now))!)
         let ready = LocalModel.isDownloaded && store.agentEnabled(.calendar)
         guard let sorted = try? agents.triage.sort(events, store: store, modelReady: ready) else { model.events = events; return }
@@ -118,6 +138,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) { sync?.write() }
+
+    /// Opens a fresh copy a second after this one quits (terminate runs the sync write first).
+    private static func relaunch() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; open \"$0\"", Bundle.main.bundlePath]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
 
     /// Opening Cosmo again from Applications, Spotlight or Finder while it's running shows the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

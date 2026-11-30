@@ -38,6 +38,15 @@ import Testing
         #expect(CalendarTriage.rule(practice) == .event)
     }
 
+    @Test func schoolFeedAndSAT() {
+        #expect(CalendarTriage.key("SAT") != "")
+        #expect(CalendarTriage.rule(ev("SAT", allDay: true)) == .deadline)
+        #expect(CalendarTriage.rule(ev("Soccer Sat 9am")) == nil)                            // Saturday isn't the SAT
+        #expect(CalendarTriage.rule(ev("Unit 5 Exam", type: "subscription", cal: "School", url: true)) == .deadline)
+        #expect(CalendarTriage.rule(ev("CFU 5.2", type: "subscription", cal: "School", url: true)) == nil)  // to the model
+        #expect(CalendarTriage.rule(ev("Thanksgiving", allDay: true, type: "subscription", cal: "US Holidays")) == .event)
+    }
+
     @Test func ruleBeatsCachedModelVerdictButNotTheUser() throws {
         let t = CalendarTriage()
         let quiz = ev("APUSH Quiz: Ch 19-20")

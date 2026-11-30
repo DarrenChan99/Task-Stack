@@ -36,6 +36,10 @@ struct SettingsView: View {
                     }
                     .buttonStyle(CosmoButtonStyle(kind: .plain, height: 26, fontSize: 12))
                 }
+                row("Daily focus goal") {
+                    Stepper(Fmt.duration(model.focusGoalMin), value: $model.focusGoalMin, in: 30...480, step: 15)
+                        .font(Theme.mono(12)).fixedSize()
+                }
                 row("Push strength") {
                     HStack(spacing: 8) {
                         Text("Gentle").font(.system(size: 12)).foregroundStyle(Theme.meta).fixedSize()

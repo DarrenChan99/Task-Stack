@@ -50,7 +50,7 @@ public final class CalendarTriage: @unchecked Sendable {
     private static let dateWords: Set<String> = [
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
         "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
-        "mon", "tue", "tues", "wed", "thu", "thurs", "fri", "sat", "sun",
+        "mon", "tue", "tues", "wed", "thu", "thurs", "fri", "sun",   // not "sat": the SAT
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "st", "nd", "rd", "th",
     ]
 
@@ -74,17 +74,19 @@ public final class CalendarTriage: @unchecked Sendable {
     /// "Driving Test", "APUSH Quiz: Ch 19", "Final: APUSH", "RSI DEADLINE": a thing you sit or hand in.
     public static func isDeadlineTitle(_ title: String) -> Bool {
         let w = words(title)
-        return !w.isDisjoint(with: strongWords) && w.isDisjoint(with: workWords)
+        // "SAT"/"PSAT" only in caps: "Soccer Sat 9am" is Saturday.
+        let sat = title.split { !$0.isLetter }.contains { $0 == "SAT" || $0 == "PSAT" }
+        return (sat || !w.isDisjoint(with: strongWords)) && w.isDisjoint(with: workWords)
     }
 
     /// Cheap, certain cases only; anything else goes to the cache or the model.
     public static func rule(_ e: CalendarEvent) -> CalendarKind? {
         let cal = e.calendarTitle.lowercased()
-        if e.calendarType == "birthday" || e.calendarType == "subscription" || cal.contains("holiday") || cal.contains("birthday") {
-            return .event
-        }
+        if e.calendarType == "birthday" || cal.contains("holiday") || cal.contains("birthday") { return .event }
         if isDeadlineTitle(e.title) { return .deadline }
-        if e.isRoutine || e.attendees > 0 || e.hasURL { return .event }
+        if e.isRoutine { return .event }
+        // School feeds attach a link to everything, so a link there says nothing.
+        if e.calendarType != "subscription", e.attendees > 0 || e.hasURL { return .event }
         let t = " \(e.title.lowercased()) "
         if e.isAllDay || e.end <= e.start, weakWords.contains(where: { t.contains(" \($0) ") || t.contains(" \($0):") }) {
             return .deadline
@@ -219,6 +221,8 @@ public final class CalendarTriage: @unchecked Sendable {
         weight = how much it matters to a busy high-school student: 0 routine or no big deal (anything that repeats, \
         class, practice, lunch); 1 normal (homework due, a quiz); 2 big (unit test, driving test, important appointment, \
         competition); 3 huge (final exam, SAT/ACT, AP exam, college or program application deadline). One-off beats repeating.
+        School-calendar items like "CFU", "WS" (worksheet), "HW", "Lab" are task (homework due that day); exams, tests and \
+        the SAT are deadline (SAT and finals weight 3).
         Reply with JSON only: {"results":[{"key":"...","verdict":"deadline|task|event|ask","weight":0,"confidence":0.0}]}
         One result per input key, same keys. confidence (0 to 1) covers both the verdict and the weight.
         """

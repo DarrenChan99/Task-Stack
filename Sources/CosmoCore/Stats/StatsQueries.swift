@@ -75,21 +75,50 @@ public enum StatsQueries {
     public static func activity(_ segments: [ActivitySegment], blip: TimeInterval = 20, gap: TimeInterval = 60) -> Activity {
         let segs = segments.sorted { $0.start < $1.start }
         func total(_ v: Verdict) -> Double { segs.filter { $0.verdict == v }.map(\.seconds).reduce(0, +) }
-        var best = 0.0, runStart: Date?, runEnd: Date?
-        for s in segs {
-            if let e = runEnd, s.start.timeIntervalSince(e) > gap { runStart = nil; runEnd = nil }
-            if s.verdict == .on {
-                if runStart == nil { runStart = s.start }
-                runEnd = s.end
-                best = max(best, s.end.timeIntervalSince(runStart!))
-            } else if s.seconds > blip {
-                runStart = nil; runEnd = nil
-            }
-        }
+        let best = runs(segs, blip: blip, gap: gap).all.map(\.duration).max() ?? 0
         let cats = Dictionary(grouping: segs, by: \.category).mapValues { $0.map(\.seconds).reduce(0, +) }
             .sorted { $0.value > $1.value }.map { (category: $0.key, minutes: Int(($0.value / 60).rounded())) }
         return Activity(focusedMin: Int((total(.on) / 60).rounded()), driftedMin: Int((total(.off) / 60).rounded()),
                         longestFocusMin: Int((best / 60).rounded()), byCategory: cats)
+    }
+
+    /// Focus runs over start-sorted segments: blips ≤ `blip` and gaps ≤ `gap` don't break a run; an off/neutral
+    /// segment longer than `blip` does. `open` = the last run wasn't broken by a later segment.
+    static func runs(_ segs: [ActivitySegment], blip: TimeInterval, gap: TimeInterval) -> (all: [DateInterval], open: Bool) {
+        var all: [DateInterval] = [], open = false
+        for s in segs {
+            if let last = all.last, open, s.start.timeIntervalSince(last.end) > gap { open = false }
+            if s.verdict == .on {
+                if open { all[all.count - 1].end = max(all[all.count - 1].end, s.end) } else { all.append(DateInterval(start: s.start, end: s.end)) }
+                open = true
+            } else if s.seconds > blip {
+                open = false
+            }
+        }
+        return (all, open)
+    }
+
+    /// The focus run still going at `now` (same rules as `activity`), else 0. Feeds the Lock in meter.
+    public static func currentRun(_ segments: [ActivitySegment], now: Date, blip: TimeInterval = 20, gap: TimeInterval = 60) -> TimeInterval {
+        let r = runs(segments.sorted { $0.start < $1.start }, blip: blip, gap: gap)
+        guard r.open, let last = r.all.last, now.timeIntervalSince(last.end) <= gap else { return 0 }
+        return last.duration
+    }
+
+    /// Consecutive days with on-task minutes ≥ `goalMin`, back from today (or yesterday while today isn't there yet).
+    public static func focusStreak(_ segments: [ActivitySegment], goalMin: Int, now: Date,
+                                   calendar: Calendar = .current) -> (days: Int, todayMin: Int) {
+        var perDay: [Date: Double] = [:]
+        for s in segments where s.verdict == .on { perDay[calendar.startOfDay(for: s.start), default: 0] += s.seconds }
+        func minutes(_ d: Date) -> Int { Int(((perDay[d] ?? 0) / 60).rounded()) }
+        let today = calendar.startOfDay(for: now)
+        var day = minutes(today) >= goalMin ? today : calendar.date(byAdding: .day, value: -1, to: today)!
+        var n = 0
+        while n < 60, minutes(day) >= goalMin {   // ponytail: capped at 60 days back (what the caller loads)
+            n += 1
+            day = calendar.date(byAdding: .day, value: -1, to: day)!
+        }
+        return (n, minutes(today))
     }
 
     /// Start hour of the 2-hour window (ending by midnight) with the most on-task time over the last `days` days;
@@ -119,5 +148,13 @@ public enum StatsQueries {
         let end = start + 2
         let first = ap(start) == ap(end) ? "\(h(start))" : "\(h(start))" + ap(start)
         return first + "–\(h(end))" + ap(end)
+    }
+}
+
+/// Lock in meter: an unbroken focus run fills the icon; each full `fullMin` is a level and the fill starts over.
+public enum Meter {
+    public static func levelFill(run: TimeInterval, fullMin: Double = 50) -> (level: Int, fill: Double) {
+        let x = max(run, 0) / (fullMin * 60)
+        return (Int(x), x - x.rounded(.down))
     }
 }

@@ -7,23 +7,19 @@ struct PanelRootView: View {
     @Bindable var model: AppModel
     @AppStorage("accent") private var accent = "crimson"
     @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "tab")?.capitalized ?? "") ?? .today
+    @State private var chromeH: CGFloat = 0
+    @State private var contentH: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header
-            tabs
-            if model.showCheckIn {
-                CheckInView(model: model)
-            } else if model.showSettings {
-                SettingsView(model: model)
-            } else {
-                switch tab {
-                case .today: TodayView(model: model)
-                case .week: WeekView(model: model)
-                case .month: MonthView(model: model)
-                case .stats: StatsView(model: model)
-                }
+            VStack(alignment: .leading, spacing: 12) { header; tabs }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chromeH = $0 }
+            // One scroller for every tab: as tall as its content, capped so the panel fits the screen.
+            ScrollView(showsIndicators: false) {
+                content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentH = $0 }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: max(0, min(contentH, PanelController.maxHeight - chromeH - 12 - 36)))
         }
         .padding(18)
         // Ideal height, capped: independent of the window's size, so resizing the window can't feed back.
@@ -40,12 +36,39 @@ struct PanelRootView: View {
         }
     }
 
+    @ViewBuilder private var content: some View {
+        if model.showCheckIn {
+            CheckInView(model: model)
+        } else if model.showSettings {
+            SettingsView(model: model)
+        } else {
+            switch tab {
+            case .today: TodayView(model: model)
+            case .week: WeekView(model: model)
+            case .month: MonthView(model: model)
+            case .stats: StatsView(model: model)
+            }
+        }
+    }
+
+    private var lockTitle: String {
+        guard model.lockedIn else { return "Lock in" }
+        guard let m = model.lockRunMin, m > 0 else { return "Locked in" }
+        return "Locked in · \(Fmt.duration(m))"
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             MascotView(state: model.mascotState, scale: 3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                    .font(.system(size: 17, weight: .semibold))
+                HStack(spacing: 8) {
+                    Text(model.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                        .font(.system(size: 17, weight: .semibold))
+                    if model.focus.days > 0 {
+                        Text("🔥 \(model.focus.days)").font(Theme.mono(12, .semibold)).foregroundStyle(Theme.amber)
+                            .help("\(model.focus.days)-day focus streak")
+                    }
+                }
                 let left = model.groups.workLeftMin(checkedHabits: model.checkedToday)
                 if left > 0 {
                     (Text(Fmt.duration(left)).font(Theme.mono(12, .semibold)).foregroundColor(Theme.accent)
@@ -56,7 +79,7 @@ struct PanelRootView: View {
             }
             Spacer()
             Button { model.onToggleLockIn() } label: {
-                Label(model.lockedIn ? "Locked in" : "Lock in", systemImage: model.lockedIn ? "lock.fill" : "lock.open")
+                Label(lockTitle, systemImage: model.lockedIn ? "lock.fill" : "lock.open")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(model.lockedIn ? Theme.accent : Theme.dim)
                     .padding(.horizontal, 10).frame(height: 28)

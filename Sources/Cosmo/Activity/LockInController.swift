@@ -12,6 +12,11 @@ final class LockInController {
     /// Every drift evaluation (nil = not drifting); NagScheduler turns it into the takeover.
     @ObservationIgnored var onDrift: (DriftDetector.Drift?) -> Void = { _ in }
     @ObservationIgnored var onChange: () -> Void = {}
+    /// Current unbroken on-task run while locked in (nil when off), after every sample. Drives the icon meter.
+    private(set) var run: TimeInterval?
+    @ObservationIgnored var onRun: (TimeInterval?) -> Void = { _ in }
+    /// Minutes for a full meter; 1 under -fast so it can be watched.
+    var meterFullMin: Double { Debug.fast ? 1 : 50 }
 
     /// Debug: 10 min → 30 s, 20 of 30 → 60 of 90 s.
     var rules: DriftDetector.Rules { .init(scale: Debug.fast ? 30.0 / 600 : 1) }
@@ -29,7 +34,10 @@ final class LockInController {
         isOn = LockIn.isOn(manual: setting("lockInManual") == "1",
                            offUntil: setting("lockInOffUntil").flatMap(Double.init).map(Date.init(timeIntervalSince1970:)),
                            schedules: (try? store.lockInSchedules()) ?? [], now: now)
-        if was != isOn { onChange() }
+        if was != isOn {
+            if !isOn { run = nil; onRun(nil) }
+            onChange()
+        }
     }
 
     /// Off mid-schedule stays off until that window ends; on is manual until switched off.
@@ -71,6 +79,13 @@ final class LockInController {
                                   category: label?.category ?? "Other", verdict: label?.verdict ?? .neutral, lockIn: isOn)
         try? store.logActivity(seg)
         checkDrift(now: to)
+        updateRun(now: to)
+    }
+
+    private func updateRun(now: Date) {
+        let segs = isOn ? ((try? store.segments(from: now.addingTimeInterval(-4 * 3600), to: now)) ?? []).filter(\.lockIn) : nil
+        run = segs.map { StatsQueries.currentRun($0, now: now) }
+        onRun(run)
     }
 
     func checkDrift(now: Date = .now) {
