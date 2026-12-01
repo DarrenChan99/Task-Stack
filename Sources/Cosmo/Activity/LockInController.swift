@@ -27,7 +27,7 @@ final class LockInController {
         monitor.onStretch = { [weak self] s, from, to in self?.log(s, from: from, to: to) }
     }
 
-    func start() { monitor.start(interval: Debug.fast ? 5 : 15) }
+    func start() { monitor.start(interval: Debug.fast ? 2 : 5) }
 
     func refresh(now: Date = .now) {
         let was = isOn

@@ -7,7 +7,7 @@ import SwiftUI
 final class TakeoverController {
     enum Kind { case takeover, decision, drift }
     static let driftId: Int64 = -1
-    private let panel = FloatingPanel(size: NSSize(width: 400, height: 420),
+    private let panel = FloatingPanel(size: NSSize(width: 440, height: 500),
                                       level: NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1))
     private(set) var current: (id: Int64, kind: Kind)?
     private let driftModel = DriftModel()
@@ -42,9 +42,9 @@ final class TakeoverController {
     func closeDrift() { if current?.kind == .drift { close() } }
 
     private func present(_ view: AnyView) {
-        panel.host(view.frame(width: 400, height: 420))
+        panel.host(view.frame(width: 440, height: 500))   // clear margin around the 360 card
         let screen = FloatingPanel.activeScreen.visibleFrame
-        panel.setFrameOrigin(NSPoint(x: screen.midX - 200, y: screen.midY - 210))
+        panel.setFrameOrigin(NSPoint(x: screen.midX - 220, y: screen.midY - 250))
         panel.present(key: false)
         Debug.snapshotIfRequested(panel, key: "snapshotTakeover")
     }
@@ -113,13 +113,7 @@ struct TakeoverCard: View {
         }
         .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 20)
         .frame(width: 360)
-        .background { AuroraBackground().opacity(0.6) }
-        .clipShape(RoundedRectangle(cornerRadius: 26))
-        .cosmoGlass()
-        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.red.opacity(0.5)))
-        .shadow(color: Theme.red.opacity(0.35), radius: 30)
-        .shadow(color: .black.opacity(0.55), radius: 40, y: 30)
-        .foregroundStyle(Theme.text)
+        .reminderCard(26, tint: Theme.red)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -160,13 +154,7 @@ struct DriftCard: View {
         }
         .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 20)
         .frame(width: 360)
-        .background { AuroraBackground().opacity(0.6) }
-        .clipShape(RoundedRectangle(cornerRadius: 26))
-        .cosmoGlass()
-        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.red.opacity(0.5)))
-        .shadow(color: Theme.red.opacity(0.35), radius: 30)
-        .shadow(color: .black.opacity(0.55), radius: 40, y: 30)
-        .foregroundStyle(Theme.text)
+        .reminderCard(26, tint: Theme.red)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

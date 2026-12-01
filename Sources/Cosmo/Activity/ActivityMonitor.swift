@@ -1,8 +1,10 @@
 import AppKit
 import ApplicationServices
+import IOKit.pwr_mgt
 import CosmoCore
 
-/// Front app + window title (Accessibility) + browser address (AppleScript) on every app switch and every 15s.
+/// Front app + window title (Accessibility) + browser address (AppleScript) on every app switch and every 5s
+/// (catches tab and window switches inside one app). Display-agnostic: the front app is the one you're using on any screen.
 /// Each sample closes the stretch since the last one; the store merges identical consecutive samples.
 final class ActivityMonitor {
     struct Sample: Equatable {
@@ -23,7 +25,7 @@ final class ActivityMonitor {
 
     static let idleCutoff: TimeInterval = 120
 
-    func start(interval: TimeInterval = 15) {
+    func start(interval: TimeInterval = 5) {
         let nc = NSWorkspace.shared.notificationCenter
         observers = [
             nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
@@ -57,7 +59,8 @@ final class ActivityMonitor {
         if let current { onStretch(current, since, now) }
         since = now
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        guard idle <= Self.idleCutoff, !locked else { current = nil; return }
+        // Watching a video means no input for minutes; that's still time on whatever is in front, not idle.
+        guard idle <= Self.idleCutoff || Self.videoPlaying, !locked else { current = nil; return }
         // Cosmo's own panel or drift card isn't activity: the stretch before it keeps running (else the card
         // that just came up would read as "back on task" and close itself).
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() { return }
@@ -93,6 +96,15 @@ final class ActivityMonitor {
     }
 
     // MARK: reading
+
+    /// Something is holding the display awake, which browsers and players do while a video plays.
+    /// ponytail: system-wide (caffeinate/Amphetamine count too); per-pid via IOPMCopyAssertionsByProcess if that misleads.
+    static var videoPlaying: Bool {
+        var status: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess,
+              let d = status?.takeRetainedValue() as? [String: Int] else { return false }
+        return (d["PreventUserIdleDisplaySleep"] ?? 0) > 0
+    }
 
     static func read() -> Sample? {
         guard let app = NSWorkspace.shared.frontmostApplication, let bid = app.bundleIdentifier else { return nil }
@@ -141,7 +153,7 @@ final class ActivityMonitor {
         alert.messageText = "Let Cosmo see what you're working on"
         alert.informativeText = """
             Lock in and Stats use the front app, its window title and your browser's address. \
-            Cosmo checks every 15 seconds and keeps everything on this Mac.
+            Cosmo checks every few seconds and keeps everything on this Mac.
 
             Next, macOS asks for Accessibility (window titles). Each browser asks once for Automation (addresses).
             """

@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.start()
         nags.tick()
         Debug.iconSheetIfRequested()
+        nags.demoNudgeIfRequested()
         if !args.bool(forKey: "openPanel"), args.string(forKey: "captureText") == nil { ActivityMonitor.explainOnce() }
 
         if let text = args.string(forKey: "captureText") {

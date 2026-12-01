@@ -32,12 +32,7 @@ struct DecisionCardView: View {
         }
         .padding(18)
         .frame(width: 360)
-        .background { AuroraBackground().opacity(0.6) }
-        .clipShape(RoundedRectangle(cornerRadius: 26))
-        .cosmoGlass()
-        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.red.opacity(0.85), lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.55), radius: 40, y: 30)
-        .foregroundStyle(Theme.text)
+        .reminderCard(26, tint: Theme.red)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

@@ -101,6 +101,17 @@ struct CosmoButtonStyle: ButtonStyle {
 extension View {
     func card(_ radius: CGFloat = 16) -> some View { modifier(CardBackground(radius: radius)) }
 
+    /// Reminder cards float over any app, often a white page: an opaque dark base keeps the light text legible
+    /// (glass let it wash out). Its small shadow fits inside the clear margin the panels leave, so it never clips into a hard edge.
+    func reminderCard(_ radius: CGFloat, tint: Color) -> some View {
+        self.background { AuroraBackground() }
+            .background(Theme.stage.opacity(0.94), in: RoundedRectangle(cornerRadius: radius))
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(tint.opacity(0.7), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+            .foregroundStyle(Theme.text)
+    }
+
     /// `.glass`: light neutral tint over Liquid Glass, hairline border, 1px inner top highlight.
     func cosmoGlass(_ radius: CGFloat = 26) -> some View {
         self.background(Theme.glassTint, in: RoundedRectangle(cornerRadius: radius))

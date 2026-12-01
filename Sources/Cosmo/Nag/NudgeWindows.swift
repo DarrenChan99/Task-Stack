@@ -8,9 +8,8 @@ struct NudgeButton: Identifiable {
     var action: () -> Void
 }
 
-/// What a bubble or sticky card says. `timer` counts up from a date ("YouTube · 47:12") or, with `countdown`, down to it.
+/// What a reminder card says. `timer` counts up from a date ("YouTube · 47:12") or, with `countdown`, down to it.
 struct NudgeContent {
-    var sticky = false
     var mascot: MascotState = .alert
     var label: String?
     var bundleId: String?
@@ -18,45 +17,47 @@ struct NudgeContent {
     var countdown = false
     var text: String
     var buttons: [NudgeButton] = []
-    /// "It's a break" picker (minutes → action), shown as a menu button.
+    /// "Take a break" (minutes → action), shown as a row of 10/15/30 buttons.
     var breaks: ((Int) -> Void)?
     var tint: Color = Theme.red
 }
 
-/// Small non-activating panel under the menu bar icon. A bubble hides itself after 8s; a sticky card stays until answered.
+/// Non-activating card under the menu bar icon (or the top-right of the screen you're on). It stays up until one of
+/// its buttons is pressed, or Cosmo closes it (back on task, the drift card takes over); clicking elsewhere never hides it.
 final class NudgeController {
-    private let panel = FloatingPanel(size: NSSize(width: 320, height: 150), level: .statusBar)
+    static let width: CGFloat = 360
+    /// Clear space around the card inside the panel, so its shadow isn't clipped into a hard dark edge.
+    static let margin: CGFloat = 24
+    private let panel = FloatingPanel(size: NSSize(width: 408, height: 200), level: .statusBar)
     private let anchor: () -> NSRect?
-    private var hide: DispatchWorkItem?
     private(set) var current: NudgeContent?
 
     init(anchor: @escaping () -> NSRect?) {
         self.anchor = anchor
         panel.allowsKey = false
+        panel.hasShadow = false   // the card draws its own; the window shadow traced the clear margin as a box
     }
-
-    var isSticky: Bool { panel.isVisible && current?.sticky == true }
 
     func show(_ c: NudgeContent) {
         current = c
-        hide?.cancel()
-        let h: CGFloat = c.sticky || c.breaks != nil ? 168 : 132
-        panel.host(NudgeView(content: c, close: { [weak self] in self?.close() }).frame(width: 320, height: h))
-        let screen = FloatingPanel.activeScreen.visibleFrame
-        let f = anchor() ?? NSRect(x: screen.maxX - 60, y: screen.maxY, width: 24, height: 0)
-        let x = min(max(f.midX - 160, screen.minX + 8), screen.maxX - 328)
-        panel.setFrame(NSRect(x: x, y: f.minY - h - 6, width: 320, height: h), display: true)
+        let m = Self.margin
+        let view = NudgeView(content: c, close: { [weak self] in self?.close() }).frame(width: Self.width).padding(m)
+        // The panel's hosting view doesn't size itself (sizingOptions = []), so measure the card as tall as its text needs.
+        let size = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: Self.width + 2 * m, height: 2000))
+        panel.host(view)
+        let screen = FloatingPanel.activeScreen
+        let vf = screen.visibleFrame
+        // Under the icon when it's on the screen you're using; else that screen's top-right corner.
+        let icon = anchor().flatMap { screen.frame.contains(NSPoint(x: $0.midX, y: $0.midY)) ? $0 : nil }
+        let cardTop = (icon?.minY ?? vf.maxY) - 6
+        let midX = icon?.midX ?? vf.maxX - Self.width / 2 - 8
+        let x = min(max(midX - size.width / 2, vf.minX + 8 - m), vf.maxX - 8 + m - size.width)
+        panel.setFrame(NSRect(x: x, y: cardTop + m - size.height, width: size.width, height: size.height), display: true)
         panel.present(key: false)
-        if !c.sticky {
-            let w = DispatchWorkItem { [weak self] in self?.close() }
-            hide = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
-        }
         Debug.snapshotIfRequested(panel, key: "snapshotNudge")
     }
 
     func close() {
-        hide?.cancel()
         current = nil
         panel.orderOut(nil)
     }
@@ -66,36 +67,40 @@ private struct NudgeView: View {
     let content: NudgeContent
     let close: () -> Void
 
+    /// A card with nothing to answer still needs a way to put it away.
+    private var buttons: [NudgeButton] {
+        content.buttons.isEmpty && content.breaks == nil ? [NudgeButton(title: "Got it", primary: true) {}] : content.buttons
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            MascotView(state: content.mascot, scale: 3)
-            VStack(alignment: .leading, spacing: 8) {
-                if let label = content.label { header(label) }
-                Text(content.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    ForEach(content.buttons) { b in
-                        Button(b.title) { close(); b.action() }   // close first: the action may show the next card
-                            .buttonStyle(CosmoButtonStyle(kind: b.primary ? .primary : .plain, height: 28, fontSize: 12))
-                    }
-                    if let pick = content.breaks {
-                        Menu("It's a break") {
-                            ForEach([10, 15, 30], id: \.self) { m in Button("\(m) min") { close(); pick(m) } }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                MascotView(state: content.mascot, scale: 3)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let label = content.label { header(label) }
+                    Text(content.text).font(.system(size: 14, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 6) {
+                ForEach(buttons) { b in
+                    Button { close(); b.action() } label: { Text(b.title).lineLimit(1).truncationMode(.tail) }   // close first: the action may show the next card
+                        .buttonStyle(CosmoButtonStyle(kind: b.primary ? .primary : .normal, height: 34, fontSize: 13, fill: true))
+                }
+                if let pick = content.breaks {
+                    HStack(spacing: 6) {
+                        Text("Break").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
+                        ForEach([10, 15, 30], id: \.self) { m in
+                            Button("\(m) min") { close(); pick(m) }
+                                .buttonStyle(CosmoButtonStyle(kind: .plain, height: 30, fontSize: 12, fill: true))
                         }
-                        .menuStyle(.button).fixedSize()
                     }
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding(14)
-        .frame(width: 320, alignment: .leading)
-        .background { AuroraBackground().opacity(0.5) }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .cosmoGlass()
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(content.tint.opacity(0.5)))
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
-        .foregroundStyle(Theme.text)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(16)
+        .reminderCard(18, tint: content.tint)
     }
 
     private func header(_ label: String) -> some View {
@@ -110,7 +115,7 @@ private struct NudgeView: View {
                 Text(label)
             }
         }
-        .font(Theme.mono(14, .bold)).foregroundStyle(content.tint).lineLimit(1)
+        .font(Theme.mono(14, .bold)).foregroundStyle(content.tint).lineLimit(1).truncationMode(.middle)
     }
 
     private static func icon(_ bundleId: String?) -> NSImage? {

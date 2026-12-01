@@ -159,8 +159,24 @@ final class NagScheduler {
                 self?.nudgeState.fired = nil
             })
         }
-        nudges.show(NudgeContent(sticky: sticky, label: r.label, bundleId: r.bundleId, timer: now.addingTimeInterval(-r.streak), text: text,
+        nudges.show(NudgeContent(label: r.label, bundleId: r.bundleId, timer: now.addingTimeInterval(-r.streak), text: text,
                                  buttons: buttons, breaks: sticky ? { [weak self] m in self?.startBreak(m) } : nil))
+    }
+
+    /// -demoNudge sticky|break|lap: show that card at launch (with -snapshotNudge PATH to render it).
+    func demoNudgeIfRequested() {
+        let now = Date.now
+        switch UserDefaults.standard.string(forKey: "demoNudge") {
+        case "sticky":
+            nudges.show(NudgeContent(label: "YouTube", bundleId: "com.google.Chrome", timer: now.addingTimeInterval(-1460),
+                                     text: "24 min off task. 3h 20m of work left.",
+                                     buttons: [NudgeButton(title: "Back to Write the history essay on the Industrial Revolution", primary: true) {},
+                                               NudgeButton(title: "5 more min") {}],
+                                     breaks: { [weak self] m in self?.startBreak(m) }))
+        case "break": startBreak(15)
+        case "lap": nudges.show(NudgeContent(mascot: .work, text: "Lap done. 50 minutes locked in.", tint: Theme.green))
+        default: break
+        }
     }
 
     private func backButton(_ items: [Item], _ now: Date) -> NudgeButton {
@@ -173,9 +189,11 @@ final class NagScheduler {
         nudgeState.startBreak(minutes: minutes, now: .now, scale: settings.timeScale)
         status.hint = false
         guard let until = nudgeState.breakUntil else { return }
-        nudges.show(NudgeContent(sticky: true, mascot: .sleep, label: "Break", timer: until, countdown: true,
+        // Hide just tucks the card away; the timer keeps running and "Break's over" comes up when it ends.
+        nudges.show(NudgeContent(mascot: .sleep, label: "Break", timer: until, countdown: true,
                                  text: "Enjoy it. I'll tell you when it's over.",
-                                 buttons: [NudgeButton(title: "End break") { [weak self] in
+                                 buttons: [NudgeButton(title: "Hide", primary: true) {},
+                                           NudgeButton(title: "End break now") { [weak self] in
                                      self?.nudgeState.breakUntil = nil
                                      self?.nudgeState.fired = nil
                                  }], tint: Theme.green))
