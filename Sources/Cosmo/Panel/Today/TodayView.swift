@@ -1,4 +1,5 @@
 import CosmoCore
+import AppKit
 import SwiftUI
 
 enum Fmt {
@@ -167,22 +168,77 @@ private struct CheckButton: View {
             .accessibilityLabel(on ? "Selected" : "Select")
         } else {
             let done = item.kind == .habit ? model.checkedToday.contains(id) : item.completedAt != nil
-            let stroke = done ? Theme.green : Theme.text.opacity(0.45)
-            Button { model.toggleDone(item) } label: {
+            Button {
+                // Haptic only on the click that completes; same frame as the fill.
+                if !done { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+                // Done rows sort to the bottom: let the check play in place, then slide the row there.
+                withAnimation(.spring(response: 0.4, dampingFraction: 1).delay(0.35)) { model.toggleDone(item) }
+            } label: {
                 Group {
-                    if item.kind == .habit {
-                        RoundedRectangle(cornerRadius: 6).strokeBorder(stroke, lineWidth: 1.5)
-                            .background(done ? Theme.green : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    } else {
-                        Circle().strokeBorder(stroke, lineWidth: 1.5).background(done ? Theme.green : .clear, in: Circle())
-                    }
+                    if item.kind == .habit { CheckGlyph(shape: RoundedRectangle(cornerRadius: 6), done: done) }
+                    else { CheckGlyph(shape: Circle(), done: done) }
                 }
-                .frame(width: 18, height: 18)
                 .frame(width: 28, height: 28).contentShape(Rectangle())   // an empty ring only catches clicks on its 1.5pt stroke otherwise
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressShrink())
             .accessibilityLabel(done ? "Mark not done" : "Complete \(item.title)")
         }
+    }
+}
+
+/// Check: fill springs in (slight overshoot), tick draws itself, a ring pulses out.
+/// Uncheck: quiet reverse, no bounce, no ring. Reduce Motion: cross-fade only.
+private struct CheckGlyph<S: InsettableShape>: View {
+    let shape: S
+    let done: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var burst = 0
+
+    var body: some View {
+        let fade = Animation.easeInOut(duration: 0.15)
+        ZStack {
+            shape.strokeBorder(done ? Theme.green : Theme.text.opacity(0.45), lineWidth: 1.5)
+            shape.fill(Theme.green)
+                .scaleEffect(done || reduceMotion ? 1 : 0.3)
+                .opacity(done ? 1 : 0)
+                .animation(reduceMotion ? fade : done ? .spring(response: 0.3, dampingFraction: 0.6) : .easeOut(duration: 0.15), value: done)
+            CheckShape()
+                .trim(from: 0, to: done || reduceMotion ? 1 : 0)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .opacity(done ? 1 : 0)
+                .animation(reduceMotion ? fade : done ? .easeOut(duration: 0.22).delay(0.08) : .easeOut(duration: 0.1), value: done)
+        }
+        .frame(width: 18, height: 18)
+        .background {
+            if !reduceMotion {
+                shape.stroke(Theme.green, lineWidth: 1.5)
+                    .keyframeAnimator(initialValue: 0.0, trigger: burst) { ring, t in
+                        ring.scaleEffect(1 + t * 0.8).opacity(t == 0 ? 0 : (1 - t) * 0.7)
+                    } keyframes: { _ in
+                        CubicKeyframe(1.0, duration: 0.45)
+                    }
+            }
+        }
+        .onChange(of: done) { was, now in if now && !was { burst += 1 } }
+    }
+}
+
+private struct CheckShape: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.width * 0.28, y: r.height * 0.53))
+            p.addLine(to: CGPoint(x: r.width * 0.44, y: r.height * 0.68))
+            p.addLine(to: CGPoint(x: r.width * 0.73, y: r.height * 0.36))
+        }
+    }
+}
+
+/// Feedback on press, not release.
+private struct PressShrink: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
@@ -262,6 +318,7 @@ private struct FocusCard: View {
                     .lineLimit(1).truncationMode(.tail)
                     .strikethrough(done)
                     .foregroundStyle(done ? Theme.text.opacity(0.5) : Theme.text)
+                    .animation(.easeOut(duration: 0.25), value: done)
                 if let due = item.dueAt { Text(Fmt.due(due, now: model.now)).font(.system(size: 12)).foregroundStyle(Theme.meta) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,6 +430,7 @@ private struct TaskRow: View {
                 .lineLimit(1).truncationMode(.tail)
                 .strikethrough(done)
                 .foregroundStyle(done ? Theme.text.opacity(0.5) : Theme.text)
+                .animation(.easeOut(duration: 0.25), value: done)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if hover && !model.selecting && !done { HoverActions(item: item, model: model) }
             trailing
