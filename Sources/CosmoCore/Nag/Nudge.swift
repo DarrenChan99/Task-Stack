@@ -11,6 +11,8 @@ public enum Nudge {
         public var label: String
         public var bundleId: String
         public var streak: TimeInterval
+        public var key = ""               // for "This is work", same as DriftDetector.Drift
+        public var title = ""
     }
 
     public struct Context: Sendable {
@@ -98,7 +100,7 @@ public enum Nudge {
         guard let cur = segs.last, cur.verdict == .off, now.timeIntervalSince(cur.end) <= grace else { return nil }
         let streak = DriftDetector.offStreak(segs, now: now, grace: grace)
         let m = streak / 60 / ctx.scale
-        func result(_ s: Stage) -> Result { Result(stage: s, label: cur.label, bundleId: cur.bundleId, streak: streak) }
+        func result(_ s: Stage) -> Result { Result(stage: s, label: cur.label, bundleId: cur.bundleId, streak: streak, key: cur.key, title: cur.title) }
 
         if lockedIn { return m >= 10 ? result(.takeover) : m >= 3 ? result(.sticky) : m >= 1 ? result(.bubble(1)) : nil }
 

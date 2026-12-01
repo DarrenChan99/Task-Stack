@@ -20,6 +20,12 @@ import Testing
                       (32, .bubble(3)), (36, .bubble(3)), (37, .sticky), (60, .sticky)] as [(Double, Nudge.Stage?)])
     func trackA(min: Double, stage: Nudge.Stage?) { #expect(run(min)?.stage == stage) }
 
+    @Test func resultCarriesKeyForThisIsWork() { #expect(run(15)?.key == "youtube.com") }
+
+    @Test func textbookSiteIsSchool() {
+        #expect(Classifier.rule(Classifier.key(bundleId: "", url: "https://achieve.bfwpub.com/courses/ubkof3/e-book"))?.verdict == .on)
+    }
+
     @Test func stickyCapsAt45EvenWhenSlowed() {
         #expect(Nudge.trackA(3.75).sticky <= 45)
         #expect(Nudge.trackA(1).sticky == 37)

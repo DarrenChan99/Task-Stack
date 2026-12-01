@@ -19,7 +19,9 @@ public final class Classifier: @unchecked Sendable {
         }
         for k in ["docs.google.com", "classroom.google.com", "instructure.com", "khanacademy.org", "collegeboard.org",
                   "bluebook.collegeboard.org", "quizlet.com", "desmos.com", "wolframalpha.com", "overleaf.com",
-                  "com.apple.iWork.Pages", "com.microsoft.Word", "notion.so", "notion.id"] {
+                  "com.apple.iWork.Pages", "com.microsoft.Word", "notion.so", "notion.id",
+                  // e-textbooks
+                  "bfwpub.com", "macmillanlearning.com", "pearson.com", "mheducation.com", "cengage.com", "vitalsource.com"] {
             r[k] = (.on, "School")
         }
         for k in ["youtube.com", "youtu.be", "com.google.ios.youtube"] { r[k] = (.off, "YouTube") }

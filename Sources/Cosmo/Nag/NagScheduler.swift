@@ -159,6 +159,11 @@ final class NagScheduler {
                 self?.nudgeState.fired = nil
             })
         }
+        // Always offer it: a textbook site the model got wrong is remembered as work from then on.
+        buttons.append(NudgeButton(title: "This is work") { [weak self] in
+            self?.nudgeState.fired = nil
+            self?.lockIn?.markAsWork(.init(label: r.label, minutes: 0, key: r.key, title: r.title))
+        })
         nudges.show(NudgeContent(label: r.label, bundleId: r.bundleId, timer: now.addingTimeInterval(-r.streak), text: text,
                                  buttons: buttons, breaks: sticky ? { [weak self] m in self?.startBreak(m) } : nil))
     }
