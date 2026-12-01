@@ -132,22 +132,25 @@ struct SettingsView: View {
             HStack(spacing: 2) {
                 ForEach(letters, id: \.offset) { d, letter in
                     let on = schedules[i].weekdays.contains(String(d + 1))
-                    Button(letter) {
+                    Button {
                         var set = Set(schedules[i].weekdays.map(String.init))
                         if on { set.remove(String(d + 1)) } else { set.insert(String(d + 1)) }
                         schedules[i].weekdays = set.sorted().joined()
+                    } label: {
+                        Text(letter).font(Theme.mono(10, .semibold))
+                            .frame(width: 18, height: 20)
+                            .background(on ? Theme.accent.opacity(0.35) : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
+                            .foregroundStyle(on ? Theme.text : Theme.meta)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).font(Theme.mono(10, .semibold))
-                    .frame(width: 18, height: 20)
-                    .background(on ? Theme.accent.opacity(0.35) : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
-                    .foregroundStyle(on ? Theme.text : Theme.meta)
+                    .buttonStyle(.plain)
                 }
             }
             Spacer(minLength: 4)
             DatePicker("", selection: minutes(i, \.startMin), displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
             Text("–").foregroundStyle(Theme.meta)
             DatePicker("", selection: minutes(i, \.endMin), displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
-            Button { schedules.remove(at: i) } label: { Image(systemName: "xmark").font(.system(size: 10)) }
+            Button { schedules.remove(at: i) } label: { Image(systemName: "xmark").font(.system(size: 10)).frame(width: 20, height: 20).contentShape(Rectangle()) }
                 .buttonStyle(.plain).foregroundStyle(Theme.meta).accessibilityLabel("Remove schedule")
         }
         .padding(.horizontal, 12).padding(.vertical, 7)

@@ -90,7 +90,7 @@ struct FlowChips: View {
                 ForEach(chips, id: \.self) { c in
                     HStack(spacing: 4) {
                         Text(c).font(.system(size: 11))
-                        Button { remove(c) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                        Button { remove(c) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 16, height: 16).contentShape(Rectangle()) }
                             .buttonStyle(.plain).accessibilityLabel("Remove \(c)")
                     }
                     .padding(.horizontal, 8).frame(height: 22)

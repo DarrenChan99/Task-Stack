@@ -30,11 +30,14 @@ struct MonthView: View {
                 Spacer()
                 HStack(spacing: 0) {
                     ForEach([true, false], id: \.self) { k in
-                        Button(k ? "Key" : "All") { keyOnly = k }
-                            .buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(keyOnly == k ? Theme.text : Theme.meta)
-                            .padding(.horizontal, 10).frame(height: 22)
-                            .background(keyOnly == k ? Color.white.opacity(0.14) : .clear, in: Capsule())
+                        Button { keyOnly = k } label: {
+                            Text(k ? "Key" : "All").font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(keyOnly == k ? Theme.text : Theme.meta)
+                                .padding(.horizontal, 10).frame(height: 22)
+                                .background(keyOnly == k ? Color.white.opacity(0.14) : .clear, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(2).background(Color.white.opacity(0.06), in: Capsule())
@@ -73,7 +76,7 @@ struct MonthView: View {
             let near = rw.runways.sorted { $0.due < $1.due }.prefix(4)
             ForEach(Array(near)) { r in
                 Button { highlight = highlight == r.id ? nil : r.id } label: {
-                    chip("● \(short(r.item.title))", color(r), id: r.id)
+                    chip("● \(short(r.item.title))", color(r), id: r.id).contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
             let more = rw.runways.count - near.count + rw.overflow

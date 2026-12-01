@@ -161,6 +161,7 @@ private struct CheckButton: View {
                     .strokeBorder(on ? Theme.text : Theme.text.opacity(0.45), lineWidth: 1.5)
                     .background(on ? Theme.text : .clear, in: RoundedRectangle(cornerRadius: 6))
                     .frame(width: 18, height: 18)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())   // clear fill isn't hit-testable; the whole square is
             }
             .buttonStyle(.plain)
             .accessibilityLabel(on ? "Selected" : "Select")
@@ -177,6 +178,7 @@ private struct CheckButton: View {
                     }
                 }
                 .frame(width: 18, height: 18)
+                .frame(width: 28, height: 28).contentShape(Rectangle())   // an empty ring only catches clicks on its 1.5pt stroke otherwise
             }
             .buttonStyle(.plain)
             .accessibilityLabel(done ? "Mark not done" : "Complete \(item.title)")
@@ -444,7 +446,7 @@ private struct BottomPill: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Done") { model.completeSelected() }.buttonStyle(pillButton)
                     Button("Snooze") { model.snoozeSelected() }.buttonStyle(pillButton)
-                    Button { model.delete(Array(model.selection)) } label: { Image(systemName: "trash").frame(width: 30, height: 30) }
+                    Button { model.delete(Array(model.selection)) } label: { Image(systemName: "trash").frame(width: 30, height: 30).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel("Delete selected")
                 }
                 .padding(.leading, 14).padding(6)
