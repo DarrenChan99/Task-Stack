@@ -18,7 +18,7 @@ final class NagScheduler {
     private var overdueId: Int64?
     private var nudgeState = Nudge.State()
     private var lapNotified = false
-    /// After "Back to…" or "5 more min" the drift card stays down until this passes (then it repeats).
+    /// After "Back to work" or "5 more min" the drift card stays down until this passes (then it repeats).
     private var driftQuietUntil = Date.distantPast
 
     init(store: Store, model: AppModel, status: StatusItemController, panel: PanelController) {
@@ -121,7 +121,7 @@ final class NagScheduler {
         let hour = Calendar.current.component(.hour, from: now)
         let quiet = hour >= bedtime || hour < 6   // same gate as Nudge.evaluate, for the positive bubbles too
         if !quiet, nudgeState.breakJustEnded(now: now) {
-            nudges.show(NudgeContent(mascot: .talk, text: "Break's over. Ready to get back to it?", buttons: [backButton(items, now)], tint: Theme.green))
+            nudges.show(NudgeContent(mascot: .talk, text: "Break's over. Ready to get back to it?", buttons: [backButton()], tint: Theme.green))
         }
         if let run = lockIn.run, run >= lockIn.meterFullMin * 60 {
             if !lapNotified, !quiet {
@@ -151,17 +151,17 @@ final class NagScheduler {
         guard r.stage != nudgeState.fired else { return }
         nudgeState.fired = r.stage
         let mins = Int(r.streak / 60 / scale)
-        let left = ctx.workLeft ? "\(Fmt.duration(workLeft(items, now))) of work left." : "A deadline is close."
+        let left = Nudge.nearestDeadline(items, now: now).map { " " + $0 } ?? ""
         let sticky: Bool
         let text: String
         switch r.stage {
         case .hint: return
         case .takeover: nudges.close(); return                        // the drift card takes over
         case .bubble where lockIn.isOn: (sticky, text) = (false, "That's \(r.label) while you're locked in.")
-        case .bubble: (sticky, text) = (false, "\(mins) min on \(r.label). \(left)")
-        case .sticky: (sticky, text) = (true, "\(mins) min off task. \(left)")
+        case .bubble: (sticky, text) = (false, "\(mins) min on \(r.label).\(left)")
+        case .sticky: (sticky, text) = (true, "\(mins) min off task.\(left)")
         }
-        var buttons = [backButton(items, now)]
+        var buttons = [backButton()]
         if let n = nudgeState.snoozeLeft(now: now) {
             buttons.append(NudgeButton(title: "\(n) more min") { [weak self] in
                 self?.nudgeState.snooze(now: .now, scale: scale)
@@ -183,8 +183,8 @@ final class NagScheduler {
         switch UserDefaults.standard.string(forKey: "demoNudge") {
         case "sticky":
             nudges.show(NudgeContent(label: "YouTube", bundleId: "com.google.Chrome", timer: now.addingTimeInterval(-1460),
-                                     text: "24 min off task. 3h 20m of work left.",
-                                     buttons: [NudgeButton(title: "Back to Write the history essay on the Industrial Revolution", primary: true) {},
+                                     text: "24 min off task. SUNY application due in 3 days.",
+                                     buttons: [NudgeButton(title: "Back to work", primary: true) {},
                                                NudgeButton(title: "5 more min") {}],
                                      breaks: { [weak self] m in self?.startBreak(m) }))
         case "break": startBreak(15)
@@ -194,10 +194,9 @@ final class NagScheduler {
         }
     }
 
-    private func backButton(_ items: [Item], _ now: Date) -> NudgeButton {
-        let g = TodayGrouping.group(items, now: now)
-        let focus = g.focus.first ?? g.tasks.first
-        return NudgeButton(title: focus.map { "Back to \($0.title)" } ?? "Back to work", primary: true) { [weak self] in self?.panel.show() }
+    /// Cosmo can't know which task you meant to be on, so it doesn't guess one.
+    private func backButton() -> NudgeButton {
+        NudgeButton(title: "Back to work", primary: true) { [weak self] in self?.panel.show() }
     }
 
     private func startBreak(_ minutes: Int) {
@@ -224,10 +223,8 @@ final class NagScheduler {
         guard let d else { return takeover.closeDrift() }
         let now = Date.now
         guard now >= driftQuietUntil, let items = try? store.activeItems() else { return }
-        let g = TodayGrouping.group(items, now: now)
-        let focus = g.focus.first ?? g.prep.first { $0.completedAt == nil } ?? g.tasks.first
         let scale = Debug.fast ? 30.0 / 600 : 1
-        takeover.showDrift(d, workLeftMin: workLeft(items, now), focus: focus, actions: DriftActions(
+        takeover.showDrift(d, workLeftMin: workLeft(items, now), deadline: Nudge.nearestDeadline(items, now: now), actions: DriftActions(
             back: { [weak self] in
                 self?.driftQuietUntil = .now.addingTimeInterval(600 * scale)
                 self?.takeover.closeDrift()

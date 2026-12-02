@@ -12,11 +12,11 @@ final class TakeoverController {
 
     init() { panel.hasShadow = false }
 
-    func showDrift(_ drift: DriftDetector.Drift, workLeftMin: Int, focus: Item?, actions: DriftActions) {
+    func showDrift(_ drift: DriftDetector.Drift, workLeftMin: Int, deadline: String?, actions: DriftActions) {
         let fresh = !panel.isVisible
         driftModel.drift = drift
         guard fresh else { return }
-        panel.host(DriftCard(model: driftModel, workLeftMin: workLeftMin, focus: focus, actions: actions)
+        panel.host(DriftCard(model: driftModel, workLeftMin: workLeftMin, deadline: deadline, actions: actions)
             .frame(width: 440, height: 500))   // clear margin around the 360 card
         let screen = FloatingPanel.activeScreen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: screen.midX - 220, y: screen.midY - 250))
@@ -42,11 +42,11 @@ struct DriftActions {
     var isWork: () -> Void
 }
 
-/// Level 4 for Lock in drift: what you're on and for how long (live), the work left, one way back.
+/// Level 4 for Lock in drift: what you're on and for how long (live), the work left, the nearest deadline, one way back.
 struct DriftCard: View {
     let model: DriftModel
     let workLeftMin: Int
-    let focus: Item?
+    let deadline: String?
     let actions: DriftActions
 
     var body: some View {
@@ -58,9 +58,9 @@ struct DriftCard: View {
                 (Text("You still have ") + Text(Fmt.duration(workLeftMin)).bold().foregroundColor(Theme.red) + Text(" of work."))
                     .font(.system(size: 15))
             }
+            if let deadline { Text(deadline).font(.system(size: 14)).foregroundStyle(Theme.dim).multilineTextAlignment(.center) }
             VStack(spacing: 8) {
-                Button(focus.map { "Back to \($0.title)" } ?? "Back to work", action: actions.back)
-                    .lineLimit(1)
+                Button("Back to work", action: actions.back)
                     .buttonStyle(CosmoButtonStyle(kind: .primary, height: 40, fill: true))
                 HStack(spacing: 8) {
                     Button("5 more min", action: actions.snooze).buttonStyle(CosmoButtonStyle(kind: .plain, fill: true))

@@ -4,6 +4,14 @@ import Foundation
 /// Track A (not locked in, on an `.off` app): icon hint, then bubbles with shrinking gaps, then a sticky card.
 /// Track B (locked in, drifting): bubble 1m, sticky 3m, takeover 10m (the takeover itself is DriftDetector's).
 public enum Nudge {
+    /// The off-task card's second line: the nearest open dated item still ahead ("SUNY application due in 3 days.").
+    public static func nearestDeadline(_ items: [Item], now: Date, calendar: Calendar = .current) -> String? {
+        guard let next = items.filter({ $0.completedAt == nil && $0.deletedAt == nil && $0.kind != .habit && $0.prepParentId == nil
+            && ($0.dueAt ?? .distantPast) >= now }).min(by: { $0.dueAt! < $1.dueAt! }), let due = next.dueAt else { return nil }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: due)).day ?? 0
+        return "\(next.title) due \(days == 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days")."
+    }
+
     public enum Stage: Equatable, Sendable { case hint, bubble(Int), sticky, takeover }
 
     public struct Result: Equatable, Sendable {

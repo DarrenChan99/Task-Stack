@@ -81,4 +81,19 @@ import Testing
         let e10 = st.breakJustEnded(now: at(10)); #expect(e10)
         let n11 = st.breakJustEnded(now: at(11)); #expect(!n11)
     }
+
+    @Test func nearestDeadlineLineSkipsDonePastAndHabits() {
+        let cal = Calendar.current
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 10))!
+        func item(_ t: String, _ days: Double, kind: ItemKind = .deadline, done: Bool = false) -> Item {
+            var i = Item(kind: kind, title: t, dueAt: now.addingTimeInterval(days * 86_400))
+            if done { i.completedAt = now }
+            return i
+        }
+        let items = [item("Past", -1), item("Done", 0.5, done: true), item("SUNY application", 3), item("Essay", 6, kind: .task)]
+        #expect(Nudge.nearestDeadline(items, now: now, calendar: cal) == "SUNY application due in 3 days.")
+        #expect(Nudge.nearestDeadline([item("Quiz", 1)], now: now, calendar: cal) == "Quiz due tomorrow.")
+        #expect(Nudge.nearestDeadline([item("Quiz", 0.2)], now: now, calendar: cal) == "Quiz due today.")
+        #expect(Nudge.nearestDeadline([], now: now, calendar: cal) == nil)
+    }
 }
