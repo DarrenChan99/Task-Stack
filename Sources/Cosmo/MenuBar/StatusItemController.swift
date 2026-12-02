@@ -1,7 +1,8 @@
 import AppKit
 
-/// Menu bar icon: three stripes. States follow the nag ladder: all dim (L0), one lit (L1), two lit (L2),
-/// three red + pulse (L3), red pill with stripes and live minute counter (L4).
+/// Menu bar icon: the Gauge, an open 270° dial (docs/design/ideas/src/MenuBarIcon2.html). States follow the nag ladder:
+/// dim arc (nothing left) / bright arc (work left) at L0, one or two segments lit (L1, L2), the third segment red (L3, overdue),
+/// red pill with the dial and live overdue minutes (L4). Locked in: a needle sweeps the lap, finished laps are dots in the gap.
 nonisolated enum IconState: Equatable, Sendable {
     case outline, dot, solid, alert
     case counter(minutes: Int)
@@ -9,16 +10,17 @@ nonisolated enum IconState: Equatable, Sendable {
 
 final class StatusItemController {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private var pulse: Timer?
-    private var pulseOn = true
     private(set) var state: IconState = .solid
-    /// Lock in shows a small lock beside the stripes.
-    /// Track A hint: the stripes tint amber while you're on an off-task app (not locked in).
+    /// Track A hint: the dial turns amber while you're on an off-task app (not locked in).
     var hint = false { didSet { if hint != oldValue { render() } } }
     var locked = false { didSet { if locked != oldValue { render() } } }
-    /// Lock in meter: stripes fill bottom-up, left to right, with the level after the lock. nil = plain stripes.
+    /// Anything left today: a bright arc instead of a dim one when nothing's due soon.
+    var workLeft = true { didSet { if workLeft != oldValue { render() } } }
+    /// Off task while locked in: the dial tips over and the lap sweep fades.
+    var drifting = false { didSet { if drifting != oldValue { render() } } }
+    /// Lock in meter: the needle sweeps the lap, `level` finished laps. nil = no needle.
     var meter: (fill: Double, level: Int, runMin: Int)? {
-        didSet { if meter.map({ ($0.fill * 48).rounded() }) != oldValue.map({ ($0.fill * 48).rounded() }) || meter?.level != oldValue?.level { render() } }
+        didSet { if meter.map({ ($0.fill * 54).rounded() }) != oldValue.map({ ($0.fill * 54).rounded() }) || meter?.level != oldValue?.level { render() } }
     }
 
     /// Right-click (or ctrl-click) menu, built fresh each time so titles reflect state.
@@ -50,86 +52,124 @@ final class StatusItemController {
     func set(_ new: IconState) {
         guard new != state else { return }
         state = new
-        pulse?.invalidate()
-        pulse = nil
         render()
-        if new == .alert {
-            pulse = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.pulseOn.toggle()
-                    self.item.button?.alphaValue = self.pulseOn ? 1 : 0.45
-                }
-            }
-        }
     }
 
     private func render() {
-        item.button?.alphaValue = 1
         let m = locked ? meter : nil
-        item.button?.image = Self.image(for: state, locked: locked, meter: m.map { ($0.fill, $0.level) }, hint: hint && !locked)
-        item.button?.setAccessibilityLabel(!locked ? "Cosmo" : m.map { "Cosmo, locked in, \($0.runMin) minute run, level \($0.level)" } ?? "Cosmo, locked in")
+        item.button?.image = Self.image(for: state, locked: locked, meter: m.map { ($0.fill, $0.level) }, hint: hint && !locked,
+                                        workLeft: workLeft, drifting: drifting && locked)
+        var label = "Cosmo"
+        if state == .alert { label += ", something is overdue" }
+        if case .counter(let min) = state { label += ", overdue \(min) minutes" }
+        if locked { label += m.map { ", locked in, \($0.runMin) minute run, \($0.level) laps" } ?? ", locked in" }
+        item.button?.setAccessibilityLabel(label)
     }
 
     // MARK: drawing
 
-    /// Three vertical rounded stripes in a 16×14 box, x offset by `x`.
-    nonisolated static func stripes(x: CGFloat = 0, y: CGFloat = 0) -> [NSBezierPath] {
-        (0..<3).map { i in
-            NSBezierPath(roundedRect: NSRect(x: x + CGFloat(i) * 6.5, y: y, width: 3, height: 14), xRadius: 1.5, yRadius: 1.5)
+    nonisolated private static let r: CGFloat = 7.6, center = NSPoint(x: 11, y: 11.6), a0: CGFloat = 135, span: CGFloat = 270
+
+    /// One stretch of the dial, in the HTML's coordinates (flipped image, y down, angles clockwise from 3 o'clock).
+    nonisolated private static func arc(_ a1: CGFloat, _ a2: CGFloat, _ color: NSColor, width: CGFloat, alpha: CGFloat = 1) {
+        let p = NSBezierPath()
+        p.appendArc(withCenter: center, radius: r, startAngle: a1, endAngle: a2, clockwise: false)
+        p.lineWidth = width
+        p.lineCapStyle = .round
+        color.withAlphaComponent(color.alphaComponent * alpha).setStroke()
+        p.stroke()
+    }
+
+    /// Three segments, `lit` of them on; the third in `third` (red when overdue).
+    nonisolated private static func segments(lit: Int, _ ink: NSColor, third: NSColor? = nil) {
+        for i in 0..<3 {
+            let a = a0 + CGFloat(i) * 90
+            arc(a + 6, a + 84, i == 2 ? third ?? ink : ink, width: 2.2, alpha: i < lit ? 1 : 0.3)
         }
     }
 
+    nonisolated private static func dot(_ p: NSPoint, _ radius: CGFloat, _ color: NSColor) {
+        color.setFill()
+        NSBezierPath(ovalIn: NSRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)).fill()
+    }
+
+    /// Needle at the lap's progress; finished laps as dots (or a number past 3) in the opening at the bottom.
+    nonisolated private static func needle(fill: Double, laps: Int, drifting: Bool, _ ink: NSColor) {
+        NSGraphicsContext.saveGraphicsState()
+        if drifting {
+            let t = NSAffineTransform()
+            t.translateX(by: center.x, yBy: center.y)
+            t.rotate(byDegrees: 38)
+            t.translateX(by: -center.x, yBy: -center.y)
+            t.concat()
+        }
+        let fade: CGFloat = drifting ? 0.4 : 1
+        let end = a0 + span * CGFloat(fill)
+        arc(a0, a0 + span, ink, width: 2, alpha: 0.25)
+        if fill > 0 { arc(a0, max(end, a0 + 4), ink, width: 2.2, alpha: fade) }
+        let rad = end * .pi / 180
+        let n = NSBezierPath()
+        n.move(to: center)
+        n.line(to: NSPoint(x: center.x + 4.6 * cos(rad), y: center.y + 4.6 * sin(rad)))
+        n.lineWidth = 1.6
+        n.lineCapStyle = .round
+        ink.withAlphaComponent(ink.alphaComponent * fade).setStroke()
+        n.stroke()
+        dot(center, 1.3, ink)
+        if laps > 3 {
+            let t = NSAttributedString(string: "\(laps)", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 7, weight: .heavy),
+                                                                      .foregroundColor: ink])
+            t.draw(at: NSPoint(x: 11 - t.size().width / 2, y: 20.4 - t.size().height / 2))
+        } else {
+            for i in 0..<laps { dot(NSPoint(x: 11 + (CGFloat(i) - CGFloat(laps - 1) / 2) * 3.4, y: 20.4), 1, ink) }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     /// nonisolated: NSImage may run the drawing handlers on any thread.
-    nonisolated static func image(for state: IconState, locked: Bool = false, meter: (fill: Double, level: Int)? = nil, hint: Bool = false) -> NSImage {
+    nonisolated static func image(for state: IconState, locked: Bool = false, meter: (fill: Double, level: Int)? = nil, hint: Bool = false,
+                                  workLeft: Bool = true, drifting: Bool = false) -> NSImage {
         let red = NSColor(red: 1, green: 0x5C / 255, blue: 0x6C / 255, alpha: 1)
         if case .counter(let m) = state {
             let text = NSAttributedString(string: "\(m)m", attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white,
             ])
-            let size = NSSize(width: 7 + 16 + 5 + ceil(text.size().width) + 7, height: 18)
-            return NSImage(size: size, flipped: false) { r in
+            let size = NSSize(width: 23 + ceil(text.size().width) + 7, height: 22)
+            return NSImage(size: size, flipped: true) { r in
                 red.setFill()
-                NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9).fill()
-                NSColor.white.setFill()
-                stripes(x: 7, y: 2).forEach { $0.fill() }
-                text.draw(at: NSPoint(x: 7 + 16 + 5, y: (r.height - text.size().height) / 2))
+                NSBezierPath(roundedRect: NSRect(x: 0, y: 2, width: r.width, height: 18), xRadius: 9, yRadius: 9).fill()
+                NSGraphicsContext.saveGraphicsState()
+                let t = NSAffineTransform()
+                t.translateX(by: 4, yBy: 3.2)
+                t.scale(by: 0.7)
+                t.concat()
+                segments(lit: 2, .white)
+                NSGraphicsContext.restoreGraphicsState()
+                text.draw(at: NSPoint(x: 23, y: (r.height - text.size().height) / 2))
                 return true
             }
         }
         let amber = NSColor(red: 1, green: 0.72, blue: 0.25, alpha: 1)
-        let lit = switch state { case .outline: 0; case .dot: 1; case .solid: 2; default: 3 }
-        let lock = locked ? NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 8, weight: .bold)) : nil
-        // The meter replaces L1/L2 stripe-lighting; L3 (alert) still wins.
-        let meter = state == .alert ? nil : meter
-        let level = meter.flatMap { $0.level > 0 ? NSAttributedString(string: "\($0.level)", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .heavy), .foregroundColor: NSColor.black,
-        ]) : nil }
-        let width: CGFloat = (lock == nil ? 16 : 26) + (level.map { 1 + ceil($0.size().width) } ?? 0)
-        let img = NSImage(size: NSSize(width: width, height: 14), flipped: false) { _ in
-            for (i, stripe) in stripes().enumerated() {
-                if let meter {
-                    NSColor.black.withAlphaComponent(0.35).setFill()
-                    stripe.fill()
-                    let f = min(max(meter.fill * 3 - Double(i), 0), 1)
-                    guard f > 0 else { continue }
-                    NSGraphicsContext.saveGraphicsState()
-                    NSRect(x: stripe.bounds.minX, y: 0, width: stripe.bounds.width, height: 14 * f).clip()
-                    NSColor.black.setFill()
-                    stripe.fill()
-                    NSGraphicsContext.restoreGraphicsState()
-                } else {
-                    (state == .alert ? red : hint ? amber.withAlphaComponent(i < lit ? 1 : 0.5) : NSColor.black.withAlphaComponent(i < lit ? 1 : 0.35)).setFill()
-                    stripe.fill()
+        let overdue = state == .alert
+        // Template (system-tinted for light/dark bars, alpha carries dim vs lit) unless part of it is coloured;
+        // then labelColor, which the drawing handler resolves against the menu bar's appearance each time it draws.
+        let template = !overdue && !hint
+        let ink: NSColor = template ? .black : hint ? amber : .labelColor
+        let img = NSImage(size: NSSize(width: 22, height: 22), flipped: true) { _ in
+            if locked, let meter {
+                needle(fill: meter.fill, laps: meter.level, drifting: drifting, ink)
+                if overdue { dot(NSPoint(x: 19.2, y: 3.2), 2.2, red) }
+            } else {
+                switch state {
+                case .dot: segments(lit: 1, ink)
+                case .solid: segments(lit: 2, ink)
+                case .alert: segments(lit: 3, ink, third: red)
+                default: arc(a0, a0 + span, ink, width: workLeft || hint ? 2.2 : 1.5, alpha: workLeft || hint ? 1 : 0.7)
                 }
             }
-            if let lock { lock.draw(in: NSRect(x: 18.5, y: 0, width: 7.5, height: 9)) }
-            level?.draw(at: NSPoint(x: 27, y: 0))
             return true
         }
-        // Template unless red, so the system tints it for light/dark menu bars (alpha carries dim vs lit).
-        img.isTemplate = state != .alert && !hint
+        img.isTemplate = template
         return img
     }
 }

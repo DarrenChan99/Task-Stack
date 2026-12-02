@@ -48,8 +48,12 @@ enum Debug {
 
     static func iconSheetIfRequested() {
         guard let path = UserDefaults.standard.string(forKey: "iconSheet") else { return }
-        let states: [NSImage] = [IconState.outline, .dot, .solid, .alert, .counter(minutes: 50)].map { StatusItemController.image(for: $0) }
-            + [(0.0, 0), (0.5, 0), (0.9, 1), (0.3, 12)].map { StatusItemController.image(for: .outline, locked: true, meter: $0) }
+        typealias S = StatusItemController
+        // idle · work left · L1 · L2 · L3 overdue · L4 pill · off-task · locked 0/50/90% · laps 2 and 5 · drifting · locked + overdue
+        let states: [NSImage] = [S.image(for: .outline, workLeft: false), S.image(for: .outline), S.image(for: .dot), S.image(for: .solid),
+                                 S.image(for: .alert), S.image(for: .counter(minutes: 50)), S.image(for: .outline, hint: true)]
+            + [(0.0, 0), (0.5, 0), (0.9, 0), (0.3, 2), (0.3, 5)].map { S.image(for: .outline, locked: true, meter: $0) }
+            + [S.image(for: .outline, locked: true, meter: (0.4, 1), drifting: true), S.image(for: .alert, locked: true, meter: (0.5, 1))]
         let scale: CGFloat = 4
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(76 * CGFloat(states.count) * scale), pixelsHigh: Int(2 * 26 * scale),
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,

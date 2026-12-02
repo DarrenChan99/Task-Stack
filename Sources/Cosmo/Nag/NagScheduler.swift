@@ -97,6 +97,7 @@ final class NagScheduler {
     private func updateIcon(_ items: [Item], now: Date) {
         let forced = UserDefaults.standard.object(forKey: "icon") != nil ? UserDefaults.standard.integer(forKey: "icon") : nil
         let level = forced ?? NagEngine.iconLevel(items)
+        status.workLeft = workLeft(items, now) > 0
         switch level {
         case 0: status.set(.outline)
         case 1: status.set(.dot)
@@ -218,6 +219,7 @@ final class NagScheduler {
     /// Every drift evaluation. Off task while locked in → the drift card (live minutes), repeating every 10 min.
     func drift(_ d: DriftDetector.Drift?) {
         model.drifting = d != nil
+        status.drifting = d != nil
         nudge()
         guard let d else { return takeover.closeDrift() }
         let now = Date.now
