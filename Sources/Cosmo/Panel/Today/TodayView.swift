@@ -242,10 +242,11 @@ private struct PressShrink: ButtonStyle {
     }
 }
 
-/// reschedule · delete, shown on hover. (⌘-click selects.)
+/// reschedule · edit · delete, shown on hover. (⌘-click selects.)
 private struct HoverActions: View {
     let item: Item
     @Bindable var model: AppModel
+    @Environment(\.openEditor) private var openEditor
 
     var body: some View {
         HStack(spacing: 2) {
@@ -257,6 +258,7 @@ private struct HoverActions: View {
                 .menuStyle(.button).buttonStyle(HoverIconStyle()).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("Reschedule").help("Reschedule")
             }
+            icon("pencil", "Edit") { openEditor() }
             icon("trash", "Delete") { model.delete([item.id!]) }
         }
     }
