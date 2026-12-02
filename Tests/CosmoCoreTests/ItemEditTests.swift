@@ -25,4 +25,15 @@ import Testing
         try s.edit(try s.item(d.id!)!, title: "SAT", due: d.dueAt, estimate: 0, key: false)
         #expect(try s.item(d.id!)!.weight == 1)
     }
+
+    @Test func doneOnAHabitChecksTodayInsteadOfEndingIt() throws {
+        let s = try Store(path: nil)
+        var h = Item(kind: .habit, title: "Footwork", habitRule: "1234567@09:00")
+        h.nagLevel = 3
+        try s.insert(&h)
+        try s.done(h.id!, at: .now)
+        try s.done(h.id!, at: .now)   // a second Done the same day doesn't uncheck it
+        #expect(try s.item(h.id!)!.completedAt == nil && s.item(h.id!)!.nagLevel == 0)
+        #expect(try s.habitChecks(day: Store.dayKey(.now)).contains(h.id!))
+    }
 }

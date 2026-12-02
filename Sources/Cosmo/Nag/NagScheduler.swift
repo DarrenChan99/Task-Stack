@@ -16,6 +16,8 @@ final class NagScheduler {
     /// ponytail: sits below an off-task card that's already up; a nudge shown after it overlaps it (both stay answerable).
     private lazy var overdueCard = NudgeController(anchor: { [weak self] in self?.nudges.cardRect ?? self?.status.buttonFrame })
     private var overdueId: Int64?
+    /// Delivered while another card was up: shown next, so a second overdue item doesn't wait for its next nag step.
+    private var pendingOverdue: Set<Int64> = []
     private var nudgeState = Nudge.State()
     private var lapNotified = false
     /// After "Back to work" or "5 more min" the drift card stays down until this passes (then it repeats).
@@ -83,7 +85,11 @@ final class NagScheduler {
             closeOverdue()
         }
         // One card at a time, most overdue first; it stays up until answered.
-        if overdueCard.current == nil, let item = overdue.min(by: { dueTime($0, now) < dueTime($1, now) }) {
+        pendingOverdue.formUnion(overdue.compactMap(\.id))
+        let waiting = items.filter { pendingOverdue.contains($0.id ?? -1) && $0.completedAt == nil && $0.nagLevel >= 2 }
+        pendingOverdue = Set(waiting.compactMap(\.id))
+        if overdueCard.current == nil, let item = waiting.min(by: { dueTime($0, now) < dueTime($1, now) }) {
+            pendingOverdue.remove(item.id!)
             showOverdue(item, now: now)
         }
         updateIcon(items, now: now)
@@ -271,7 +277,7 @@ final class NagScheduler {
                 c.buttons.append(NudgeButton(title: "Skip today") { [weak self] in
                     self?.snooze(id, for: cal.startOfDay(for: tomorrow).timeIntervalSince(.now))
                 })
-            } else {
+            } else if Reschedule.allowed(item) {   // a calendar import moves in Calendar; sync would move it back
                 c.buttons += [
                     NudgeButton(title: "Tomorrow") { [weak self] in self?.reschedule(id, to: on(tomorrow)) },
                     NudgeButton(title: "Pick date…") { [weak self] in self?.showOverdue(item, now: .now, picking: true) },
@@ -283,6 +289,7 @@ final class NagScheduler {
     }
 
     private func closeOverdue(_ id: Int64? = nil) {
+        if let id { pendingOverdue.remove(id) }   // answered elsewhere (banner, panel): don't queue it up again
         guard id == nil || id == overdueId else { return }
         overdueId = nil
         overdueCard.close()
@@ -298,7 +305,7 @@ final class NagScheduler {
     }
 
     func done(_ id: Int64) {
-        try? store.complete(id, at: .now)
+        try? store.done(id, at: .now)
         banner.clear(id)
         closeOverdue(id)
         tick()

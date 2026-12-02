@@ -180,6 +180,13 @@ public final class Store: Sendable {
         }
     }
 
+    /// Done from a card or banner: a habit checks today's box (completing it would end the habit for good); anything else completes.
+    public func done(_ id: Int64, at: Date) throws {
+        guard let item = try item(id) else { return }
+        guard item.kind == .habit else { return try complete(id, at: at) }
+        if try !habitChecks(day: Self.dayKey(at)).contains(id) { try toggleHabit(id, day: Self.dayKey(at)) }
+    }
+
     public func uncomplete(_ id: Int64) throws {
         try db.write { try $0.execute(sql: "UPDATE item SET completedAt = NULL WHERE id = ?", arguments: [id]) }
     }
@@ -214,12 +221,16 @@ public final class Store: Sendable {
         }
         if key != item.isKey { i.weight = key ? max(item.weight, Item.keyWeight) : min(item.weight, Item.keyWeight - 1) }
         guard i != item else { return }
+        // Log the guess before EstimateLearner scaled it, or the factor would measure itself and drift back toward 1.
+        // ponytail: divides by today's factor, not the one in force at guess time; close enough while it moves slowly.
+        let guessed = item.estimateSource == .user ? item.estimateMin
+            : max(1, Int((Double(item.estimateMin) / EstimateLearner.factor(self, category: item.kind.rawValue, source: item.estimateSource)).rounded()))
         try db.write { db in
             try i.update(db)
             if estimate != item.estimateMin, let id = item.id {
                 try db.execute(sql: """
                     INSERT INTO estimate_edit(itemId, kind, category, oldMin, newMin, oldSource, at) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """, arguments: [id, item.kind.rawValue, item.kind.rawValue, item.estimateMin, estimate, item.estimateSource.rawValue, Date.now])
+                    """, arguments: [id, item.kind.rawValue, item.kind.rawValue, guessed, estimate, item.estimateSource.rawValue, Date.now])
             }
         }
     }

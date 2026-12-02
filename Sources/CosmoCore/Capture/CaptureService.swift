@@ -30,7 +30,7 @@ public struct CaptureService: Sendable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = .sortedKeys
         let jsons = try rows.map { String(decoding: try encoder.encode($0.0), as: UTF8.self) }
-        let factor = EstimateLearner.factor(store)
+        let factor = EstimateLearner.factor(store, source: .default)
         return try store.db.write { db in
             var items: [Item] = []
             var first: Int64?
