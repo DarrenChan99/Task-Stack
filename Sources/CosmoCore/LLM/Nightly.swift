@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// The nightly agent: first wake after 3am (or "Run now"). Plans today's prep blocks (Planner), re-estimates open tasks
-/// whose estimate is still the default, writes the one-line Stats summary.
+/// whose estimate is still the default (scaled by the user's past corrections), writes the one-line Stats summary.
 public enum Nightly {
     public typealias Generate = @Sendable (_ system: String, _ prompt: String, _ thinking: Bool, _ maxTokens: Int) async throws -> String
 
@@ -46,12 +46,17 @@ public enum Nightly {
             && $0.estimateSource == .default && $0.id != nil }.prefix(30)
         if !open.isEmpty {
             let prompt = open.map { "\($0.id!): \($0.title)" }.joined(separator: "\n")
+            // The user's past corrections, as examples and as a scale on the answer (EstimateLearner).
+            let examples = EstimateLearner.examples(store)
+            let system = examples.isEmpty ? estimateSystem
+                : estimateSystem + "\nThis user's corrections of past guesses (match their pace):\n" + examples.joined(separator: "\n")
+            let factor = EstimateLearner.factor(store)
             do {
-                let est = try await ModelJSON.decode(Estimates.self) { try await generate(estimateSystem, prompt, false, 600) }
+                let est = try await ModelJSON.decode(Estimates.self) { try await generate(system, prompt, false, 600) }
                 let byId = Dictionary(open.map { ($0.id!, $0) }, uniquingKeysWith: { a, _ in a })
                 for e in est.results {
                     guard byId[e.id] != nil else { continue }
-                    let m = min(max(e.estimateMin, 5), 240)
+                    let m = EstimateLearner.scaled(e.estimateMin, factor: factor)
                     // Two columns only: `items` was read before the model calls, so a full save could undo a completion.
                     try store.setAIEstimate(e.id, m)
                     report.reestimated += 1

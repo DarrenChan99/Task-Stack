@@ -44,6 +44,26 @@ import Testing
         #expect(try s.setting("statsSummary") == "Quiet day. SAT prep starts today.")
     }
 
+    @Test func reestimatesFollowTheUsersPastCorrections() async throws {
+        let s = try Store(path: nil)
+        for n in 0..<3 {
+            var i = Item(kind: .task, title: "Lab report \(n)", estimateMin: 30, createdAt: now, estimateSource: .ai)
+            try s.insert(&i)
+            try s.edit(i, title: i.title, due: nil, estimate: 60, key: false)
+        }
+        var milk = Item(kind: .task, title: "Buy milk", estimateMin: 15, createdAt: now)
+        try s.insert(&milk)
+        let milkId = milk.id!
+        _ = await Nightly.run(store: s, now: now, calendar: cal) { system, _, _, _ in
+            if system.contains("Estimate") {
+                #expect(system.contains("Lab report 0") && system.contains("the user said 60m"))
+                return #"{"results":[{"id":\#(milkId),"estimateMin":10}]}"#
+            }
+            return #"{"summary":"ok"}"#
+        }
+        #expect(try s.item(milkId)!.estimateMin == 20)
+    }
+
     @Test func badJSONTwiceWritesNothing() async throws {
         let (s, _) = try store()
         let before = try s.activeItems()

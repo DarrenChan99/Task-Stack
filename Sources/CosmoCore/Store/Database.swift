@@ -131,6 +131,19 @@ public final class Store: Sendable {
         m.registerMigration("v7-prepMin") { db in
             try db.alter(table: "item") { t in t.add(column: "prepMin", .integer) }
         }
+        m.registerMigration("v8-estimateEdit") { db in
+            // Every time the user changes an estimate: what Cosmo had (and where it came from), what they set.
+            try db.create(table: "estimate_edit") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("itemId", .integer).notNull()
+                t.column("kind", .text).notNull()
+                t.column("category", .text).notNull()
+                t.column("oldMin", .integer).notNull()
+                t.column("newMin", .integer).notNull()
+                t.column("oldSource", .text).notNull()
+                t.column("at", .datetime).notNull()
+            }
+        }
         return m
     }
 
@@ -201,7 +214,14 @@ public final class Store: Sendable {
         }
         if key != item.isKey { i.weight = key ? max(item.weight, Item.keyWeight) : min(item.weight, Item.keyWeight - 1) }
         guard i != item else { return }
-        try save(i)
+        try db.write { db in
+            try i.update(db)
+            if estimate != item.estimateMin, let id = item.id {
+                try db.execute(sql: """
+                    INSERT INTO estimate_edit(itemId, kind, category, oldMin, newMin, oldSource, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, arguments: [id, item.kind.rawValue, item.kind.rawValue, item.estimateMin, estimate, item.estimateSource.rawValue, Date.now])
+            }
+        }
     }
 
     public func softDelete(_ ids: [Int64], at: Date) throws {

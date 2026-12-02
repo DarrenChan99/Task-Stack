@@ -30,6 +30,7 @@ public struct CaptureService: Sendable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = .sortedKeys
         let jsons = try rows.map { String(decoding: try encoder.encode($0.0), as: UTF8.self) }
+        let factor = EstimateLearner.factor(store)
         return try store.db.write { db in
             var items: [Item] = []
             var first: Int64?
@@ -38,6 +39,10 @@ public struct CaptureService: Sendable {
                 if eventId == nil {
                     var item = p.item
                     item.createdAt = now
+                    // A guessed estimate (not one the user said) follows their past corrections; it stays `.default`, so nightly still refines it.
+                    if item.kind == .task, item.estimateSource == .default, item.estimateMin > 0 {
+                        item.estimateMin = EstimateLearner.scaled(item.estimateMin, factor: factor)
+                    }
                     try item.insert(db)
                     items.append(item)
                     itemId = item.id
