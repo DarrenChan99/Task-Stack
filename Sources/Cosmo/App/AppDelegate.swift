@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status = StatusItemController { [weak self] in self?.panel.toggle() }
         panel.anchor = { [weak self] in self?.status.buttonFrame }
         model.onPanelHeight = { [weak self] in self?.panel.fit(height: $0) }
-        model.onClosePanel = { [weak self] in if self?.panel.pinned == false { self?.panel.close() } }   // a pinned (L3) panel stays
+        model.onClosePanel = { [weak self] in self?.panel.close() }
         calendar = CalendarService(store: store)
         model.calendar = calendar
         calendar.onChange = { [weak self] in self?.refreshEvents() }
@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.onCheckInDue = { [weak self] in
             guard let self, !self.model.showCheckIn else { return }
             self.model.openCheckIn()
-            self.panel.show(pin: true, key: false)    // drops from the icon; Cosmo-initiated, so typing stays where it is
+            self.panel.show(key: false)    // drops from the icon; Cosmo-initiated, so typing stays where it is. Clicking away closes it; it's there next open.
         }
         model.onSortEvent = { [weak self] e, kind in
             try? self?.store.setCalendarVerdict(CalendarVerdict(key: CalendarTriage.key(e.title), verdict: kind, source: .user))
@@ -79,7 +79,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                                 weight: weight))
             self?.refreshEvents()
         }
-        model.onCheckInDone = { [weak self] in self?.panel.unpin() }
         status.menu = { [weak self] in
             let m = NSMenu()
             guard let self else { return m }

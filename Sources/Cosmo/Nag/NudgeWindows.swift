@@ -20,6 +20,10 @@ struct NudgeContent {
     /// "Take a break" (minutes → action), shown as a row of 10/15/30 buttons.
     var breaks: ((Int) -> Void)?
     var tint: Color = Theme.red
+    /// Shows a calendar instead of the buttons; Move calls this with the picked day.
+    var pickDate: ((Date) -> Void)?
+    var pickInitial = Date.now
+    var pickCancel: (() -> Void)?
 }
 
 /// Non-activating card under the menu bar icon (or the top-right of the screen you're on). It stays up until one of
@@ -53,9 +57,14 @@ final class NudgeController {
         let midX = icon?.midX ?? vf.maxX - Self.width / 2 - 8
         let x = min(max(midX - size.width / 2, vf.minX + 8 - m), vf.maxX - 8 + m - size.width)
         panel.setFrame(NSRect(x: x, y: cardTop + m - size.height, width: size.width, height: size.height), display: true)
-        panel.present(key: false)
+        // Picking a date is the user's own doing, so that card may take clicks and keys; the rest never steal focus.
+        panel.allowsKey = c.pickDate != nil
+        panel.present(key: c.pickDate != nil)
         Debug.snapshotIfRequested(panel, key: "snapshotNudge")
     }
+
+    /// The card's rect on screen while it's up, so a second card can sit below it.
+    var cardRect: NSRect? { panel.isVisible ? panel.frame.insetBy(dx: Self.margin, dy: Self.margin) : nil }
 
     func close() {
         current = nil
@@ -66,6 +75,7 @@ final class NudgeController {
 private struct NudgeView: View {
     let content: NudgeContent
     let close: () -> Void
+    @State private var picked: Date?
 
     /// A card with nothing to answer still needs a way to put it away.
     private var buttons: [NudgeButton] {
@@ -83,6 +93,16 @@ private struct NudgeView: View {
                 }
                 Spacer(minLength: 0)
             }
+            if let pick = content.pickDate {
+                DatePicker("", selection: Binding { picked ?? content.pickInitial } set: { picked = $0 },
+                           in: Calendar.current.startOfDay(for: .now)..., displayedComponents: .date)
+                    .datePickerStyle(.graphical).labelsHidden().frame(maxWidth: .infinity)
+                HStack(spacing: 6) {
+                    Button("Cancel") { close(); content.pickCancel?() }.buttonStyle(CosmoButtonStyle(kind: .plain, height: 34, fontSize: 13, fill: true))
+                    Button("Move") { close(); pick(picked ?? content.pickInitial) }
+                        .buttonStyle(CosmoButtonStyle(kind: .primary, height: 34, fontSize: 13, fill: true))
+                }
+            } else {
             VStack(spacing: 6) {
                 ForEach(buttons) { b in
                     Button { close(); b.action() } label: { Text(b.title).lineLimit(1).truncationMode(.tail) }   // close first: the action may show the next card
@@ -97,6 +117,7 @@ private struct NudgeView: View {
                         }
                     }
                 }
+            }
             }
         }
         .padding(16)

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Borderless, transparent panel used for the main panel, the capture pill, the takeover and the decision card.
+/// Borderless, transparent panel used for the main panel, the capture pill, the reminder cards and the drift card.
 final class FloatingPanel: NSPanel {
     var allowsKey = true
 
@@ -45,12 +45,11 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The panel under the menu bar icon: 440 wide, as tall as its content up to 880. Closes on outside click unless pinned (nag level 3).
+/// The panel under the menu bar icon: 440 wide, as tall as its content up to 880. Closes on an outside click or the icon; never pinned (a stuck panel was the old overdue bug).
 @Observable
 final class PanelController {
     static let size = NSSize(width: 440, height: 880)
     let panel = FloatingPanel(size: PanelController.size)
-    private(set) var pinned = false
     private(set) var isOpen = false
     @ObservationIgnored private var contentHeight = PanelController.size.height
     @ObservationIgnored var anchor: () -> NSRect? = { nil }
@@ -63,17 +62,16 @@ final class PanelController {
     /// Tallest the panel may be on the active screen.
     static var maxHeight: CGFloat { min(size.height, FloatingPanel.activeScreen.visibleFrame.height - 12) }
 
-    func toggle() { isOpen && !pinned ? close() : show() }
+    func toggle() { isOpen ? close() : show() }
 
-    func show(pin: Bool = false, key: Bool = true) {
-        pinned = pinned || pin
+    func show(key: Bool = true) {
         position()
         panel.present(key: key)
         isOpen = true
         if outsideClick == nil {
             outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.pinned else { return }
+                    guard let self else { return }
                     // A click on the menu bar icon is the toggle's job; closing here would let toggle() reopen it.
                     if let a = self.anchor(), NSMouseInRect(NSEvent.mouseLocation, a, false) { return }
                     self.close()
@@ -81,8 +79,6 @@ final class PanelController {
             }
         }
     }
-
-    func unpin() { pinned = false }
 
     /// Called by the root view with the height its content wants; keeps the top edge pinned under the menu bar.
     func fit(height: CGFloat) {
@@ -92,7 +88,6 @@ final class PanelController {
     }
 
     func close() {
-        pinned = false
         isOpen = false
         panel.orderOut(nil)
         if let outsideClick { NSEvent.removeMonitor(outsideClick) }

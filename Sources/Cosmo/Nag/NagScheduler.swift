@@ -1,7 +1,7 @@
 import AppKit
 import CosmoCore
 
-/// 30s timer + wake + data changes → NagEngine → banner / panel / takeover / decision card / icon.
+/// 30s timer + wake + data changes → NagEngine → banner / overdue card / icon.
 final class NagScheduler {
     private let store: Store
     private let model: AppModel
@@ -13,6 +13,9 @@ final class NagScheduler {
     private var ticking = false
     var lockIn: LockInController?
     private lazy var nudges = NudgeController(anchor: { [weak self] in self?.status.buttonFrame })
+    /// ponytail: sits below an off-task card that's already up; a nudge shown after it overlaps it (both stay answerable).
+    private lazy var overdueCard = NudgeController(anchor: { [weak self] in self?.nudges.cardRect ?? self?.status.buttonFrame })
+    private var overdueId: Int64?
     private var nudgeState = Nudge.State()
     private var lapNotified = false
     /// After "Back to…" or "5 more min" the drift card stays down until this passes (then it repeats).
@@ -67,16 +70,22 @@ final class NagScheduler {
                 }
             }
         }
+        var overdue: [Item] = []
         for (id, delivery) in deliveries {
             guard let item = items.first(where: { $0.id == id }) else { continue }
             switch delivery {
             case .banner: banner.post(item, now: now)
-            case .panel: panel.show(pin: true, key: false)
-            case .takeover: takeover.show(.takeover, item: item, workLeftMin: workLeft(items, now), actions: cardActions(id))
-            case .decision: takeover.show(.decision, item: item, workLeftMin: workLeft(items, now), actions: cardActions(id))
+            case .overdue: overdue.append(item)
             }
         }
-        takeover.closeIfResolved(items)
+        // Dealt with elsewhere (done in the panel, snoozed from the banner, rescheduled): the card goes.
+        if let id = overdueId, items.first(where: { $0.id == id }).map({ $0.completedAt != nil || $0.nagLevel < 2 }) ?? true {
+            closeOverdue()
+        }
+        // One card at a time, most overdue first; it stays up until answered.
+        if overdueCard.current == nil, let item = overdue.min(by: { dueTime($0, now) < dueTime($1, now) }) {
+            showOverdue(item, now: now)
+        }
         updateIcon(items, now: now)
         nudge(now)
     }
@@ -88,7 +97,6 @@ final class NagScheduler {
     private func updateIcon(_ items: [Item], now: Date) {
         let forced = UserDefaults.standard.object(forKey: "icon") != nil ? UserDefaults.standard.integer(forKey: "icon") : nil
         let level = forced ?? NagEngine.iconLevel(items)
-        if level < 3, !model.showCheckIn { panel.unpin() }   // the check-in stays until answered
         switch level {
         case 0: status.set(.outline)
         case 1: status.set(.dot)
@@ -168,7 +176,7 @@ final class NagScheduler {
                                  buttons: buttons, breaks: sticky ? { [weak self] m in self?.startBreak(m) } : nil))
     }
 
-    /// -demoNudge sticky|break|lap: show that card at launch (with -snapshotNudge PATH to render it).
+    /// -demoNudge sticky|break|lap|pick: show that card at launch (with -snapshotNudge PATH to render it).
     func demoNudgeIfRequested() {
         let now = Date.now
         switch UserDefaults.standard.string(forKey: "demoNudge") {
@@ -180,6 +188,7 @@ final class NagScheduler {
                                      breaks: { [weak self] m in self?.startBreak(m) }))
         case "break": startBreak(15)
         case "lap": nudges.show(NudgeContent(mascot: .work, text: "Lap done. 50 minutes locked in.", tint: Theme.green))
+        case "pick": overdueCard.show(NudgeContent(text: "Write the history essay was due 40 minutes ago.", pickDate: { _ in }))
         default: break
         }
     }
@@ -234,7 +243,53 @@ final class NagScheduler {
             }))
     }
 
-    // MARK: actions (banner, takeover, decision card, Today hover)
+    // MARK: Overdue card
+
+    private func dueTime(_ item: Item, _ now: Date) -> Date { NagEngine.dueTime(item, now: now, calendar: .current) ?? now }
+
+    /// "Essay was due 25 minutes ago." Done · Tomorrow · Pick date… · Snooze 1h (habits: Done · Skip today · Snooze 1h).
+    private func showOverdue(_ item: Item, now: Date, picking: Bool = false) {
+        guard let id = item.id else { return }
+        overdueId = id
+        let due = dueTime(item, now)
+        let rel = RelativeDateTimeFormatter()
+        rel.unitsStyle = .full
+        let cal = Calendar.current
+        // Same time of day as it was due, on another day.
+        func on(_ day: Date) -> Date {
+            let t = cal.dateComponents([.hour, .minute], from: due)
+            return cal.date(bySettingHour: t.hour ?? 9, minute: t.minute ?? 0, second: 0, of: day) ?? day
+        }
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: now)!
+        var c = NudgeContent(text: "\(item.title) was due \(rel.localizedString(for: due, relativeTo: now)).")
+        if picking {
+            c.pickInitial = tomorrow
+            c.pickDate = { [weak self] day in self?.reschedule(id, to: on(day)) }
+            c.pickCancel = { [weak self] in self?.showOverdue(item, now: .now) }
+        } else {
+            c.buttons = [NudgeButton(title: "Done", primary: true) { [weak self] in self?.done(id) }]
+            if item.kind == .habit {
+                c.buttons.append(NudgeButton(title: "Skip today") { [weak self] in
+                    self?.snooze(id, for: cal.startOfDay(for: tomorrow).timeIntervalSince(.now))
+                })
+            } else {
+                c.buttons += [
+                    NudgeButton(title: "Tomorrow") { [weak self] in self?.reschedule(id, to: on(tomorrow)) },
+                    NudgeButton(title: "Pick date…") { [weak self] in self?.showOverdue(item, now: .now, picking: true) },
+                ]
+            }
+            c.buttons.append(NudgeButton(title: "Snooze 1h") { [weak self] in self?.snooze(id, for: 3600) })
+        }
+        overdueCard.show(c)
+    }
+
+    private func closeOverdue(_ id: Int64? = nil) {
+        guard id == nil || id == overdueId else { return }
+        overdueId = nil
+        overdueCard.close()
+    }
+
+    // MARK: actions (banner, overdue card, Today rows)
 
     private func update(_ id: Int64, _ change: (Item) -> Item) {
         guard let item = try? store.item(id) else { return }
@@ -246,51 +301,17 @@ final class NagScheduler {
     func done(_ id: Int64) {
         try? store.complete(id, at: .now)
         banner.clear(id)
-        takeover.close(id)
+        closeOverdue(id)
         tick()
     }
 
-    func snooze(_ id: Int64) {
-        takeover.close(id)
-        update(id) { NagEngine.snooze($0, now: .now, settings: settings) }
+    func snooze(_ id: Int64, for duration: TimeInterval? = nil) {
+        closeOverdue(id)
+        update(id) { NagEngine.snooze($0, now: .now, settings: settings, for: duration) }
     }
 
-    private func cardActions(_ id: Int64) -> NagCardActions {
-        NagCardActions(
-            done: { [weak self] in self?.done(id) },
-            snooze: { [weak self] in self?.snooze(id) },
-            doItNow: { [weak self] in
-                guard let self else { return }
-                self.takeover.close()
-                self.update(id) { NagEngine.doItNow($0, now: .now, settings: self.settings) }
-                self.panel.show()
-            },
-            reschedule: { [weak self] date in
-                self?.takeover.close()
-                self?.update(id) { NagEngine.reschedule($0, to: date) }
-            },
-            split: { [weak self] in self?.split(id) },
-            drop: { [weak self] in
-                guard let self else { return }
-                self.takeover.close()
-                self.model.delete([id])
-                self.banner.clear(id)
-                self.panel.show()
-                self.tick()
-            })
-    }
-
-    /// ponytail: splits into two halves by estimate; the LLM will plan real sub-steps post-MVP.
-    private func split(_ id: Int64) {
-        guard let item = try? store.item(id) else { return }
-        takeover.close()
-        for part in 1...2 {
-            var piece = Item(kind: item.kind, title: "\(item.title) (\(part)/2)", notes: item.notes, isFocus: item.isFocus,
-                             estimateMin: max(5, item.estimateMin / 2), dueAt: item.dueAt, createdAt: .now)
-            try? store.insert(&piece)
-        }
-        model.delete([id])
-        panel.show()
-        tick()
+    func reschedule(_ id: Int64, to date: Date) {
+        closeOverdue(id)
+        update(id) { NagEngine.reschedule($0, to: date) }
     }
 }

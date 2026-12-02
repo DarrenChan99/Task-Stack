@@ -38,7 +38,6 @@ final class AppModel {
     @ObservationIgnored var onSortEvent: (CalendarEvent, CalendarKind) -> Void = { _, _ in }
     /// The user said how big a calendar deadline is (0…3): store it as their verdict, re-read the calendar.
     @ObservationIgnored var onWeighEvent: (CalendarEvent, Int) -> Void = { _, _ in }
-    @ObservationIgnored var onCheckInDone: () -> Void = {}
 
     struct Toast: Equatable {
         var text: String
@@ -100,7 +99,6 @@ final class AppModel {
         UserDefaults.standard.set(todayKey, forKey: "lastCheckIn")
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "lastCheckInAt")
         showCheckIn = false
-        onCheckInDone()
     }
 
     var mascotState: MascotState {

@@ -37,22 +37,22 @@ import Testing
         #expect(tick(&i, m(-60), max) == []); #expect(i.nagLevel == 1)
         #expect(tick(&i, m(0), max) == [.banner]); #expect(i.nagLevel == 2)
         #expect(tick(&i, m(14), max) == []); #expect(i.nagLevel == 2)
-        #expect(tick(&i, m(15), max) == [.panel]); #expect(i.nagLevel == 3)
+        #expect(tick(&i, m(15), max) == [.overdue]); #expect(i.nagLevel == 3)
         #expect(tick(&i, m(29), max) == [])
-        #expect(tick(&i, m(30), max) == [.takeover]); #expect(i.nagLevel == 4)
+        #expect(tick(&i, m(30), max) == [.overdue]); #expect(i.nagLevel == 4)
         #expect(tick(&i, m(39), max) == [])
-        #expect(tick(&i, m(40), max) == [.takeover], "takeover repeats every 10m")
+        #expect(tick(&i, m(40), max) == [.overdue], "overdue card repeats every 10m")
     }
 
     @Test func gentleTriplesTheTimings() {
         var i = task(due: t0)
         #expect(tick(&i, m(0), gentle) == [.banner])
         #expect(tick(&i, m(44), gentle) == [])
-        #expect(tick(&i, m(45), gentle) == [.panel])
+        #expect(tick(&i, m(45), gentle) == [.overdue])
         #expect(tick(&i, m(89), gentle) == [])
-        #expect(tick(&i, m(90), gentle) == [.takeover])
+        #expect(tick(&i, m(90), gentle) == [.overdue])
         #expect(tick(&i, m(119), gentle) == [])
-        #expect(tick(&i, m(120), gentle) == [.takeover])
+        #expect(tick(&i, m(120), gentle) == [.overdue])
     }
 
     @Test func snoozeDropsOneLevelForThirtyMinutes() {
@@ -65,7 +65,7 @@ import Testing
         #expect(i.snoozeCount == 1)
         #expect(tick(&i, m(45), max) == [])
         #expect(i.nagLevel == 2)
-        #expect(tick(&i, m(46), max) == [.panel], "back up one level after 30m")
+        #expect(tick(&i, m(46), max) == [.overdue], "back up one level after 30m")
         #expect(i.nagLevel == 3)
     }
 
@@ -78,7 +78,7 @@ import Testing
         #expect(tick(&i, m(31), max) == [.banner])
     }
 
-    @Test func thirdSnoozeMakesNextNagTheDecisionCard() {
+    @Test func thirdSnoozeMakesNextNagTheOverdueCard() {
         var i = task(due: t0)
         var now = m(0)
         #expect(tick(&i, now, max) == [.banner])
@@ -86,7 +86,7 @@ import Testing
             i = NagEngine.snooze(i, now: now, settings: max)
             now = now.addingTimeInterval(30 * 60)
             let delivered = tick(&i, now, max)
-            #expect(delivered == (round < 3 ? [.banner] : [.decision]), "round \(round)")
+            #expect(delivered == (round < 3 ? [.banner] : [.overdue]), "round \(round)")
         }
         #expect(i.snoozeCount == 3)
     }
@@ -135,19 +135,17 @@ import Testing
         var i = task(due: t0)
         let fast = NagSettings(push: 1, timeScale: 1.0 / 60)
         #expect(tick(&i, t0, fast) == [.banner])
-        #expect(tick(&i, t0.addingTimeInterval(15), fast) == [.panel])
-        #expect(tick(&i, t0.addingTimeInterval(30), fast) == [.takeover])
+        #expect(tick(&i, t0.addingTimeInterval(15), fast) == [.overdue])
+        #expect(tick(&i, t0.addingTimeInterval(30), fast) == [.overdue])
     }
 
-    @Test func doItNowClearsTheNagAndBumpsToFocus() {
+    @Test func overdueSnoozeForAnHourStaysQuietThatLong() {
         var i = task(due: t0)
-        i.snoozeCount = 3
-        tick(&i, m(0), max)
-        i = NagEngine.doItNow(i, now: m(1), settings: max)
-        #expect(i.nagLevel == 0)
-        #expect(i.isFocus)
-        #expect(i.scheduledStart == m(1))
-        #expect(tick(&i, m(20), max) == [], "quiet for a while after committing")
+        tick(&i, m(0), max); tick(&i, m(15), max); tick(&i, m(30), max)
+        #expect(i.nagLevel == 4)
+        i = NagEngine.snooze(i, now: m(31), settings: max, for: 3600)
+        #expect(tick(&i, m(90), max) == [])
+        #expect(tick(&i, m(91), max) == [.overdue])
     }
 
     @Test func rescheduleResetsLadderAndSnoozes() {

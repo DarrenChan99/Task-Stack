@@ -12,7 +12,7 @@ import AppKit
 /// -tab week|stats  start the panel on that tab
 /// -captureText S  open the capture pill in typing mode with S
 /// -captureSubmit YES  …and press Enter on it (end-to-end save, model included)
-/// -snapshotTakeover PATH  same, for the first takeover/decision card
+/// -snapshotTakeover PATH  same, for the first drift card
 /// -iconSheet PATH  render every menu bar icon state (×4, dark and light) to a PNG and quit
 /// -checkIn YES    with -openPanel, open on the daily check-in
 /// -snapshot PATH   render the open panel to a PNG and quit (for checking layout without screen access)

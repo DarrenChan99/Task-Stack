@@ -19,9 +19,7 @@ public struct NagSettings: Sendable, Equatable {
 
 public enum Delivery: Equatable, Sendable {
     case banner     // level 2
-    case panel      // level 3: panel opens itself and pins
-    case takeover   // level 4, repeats
-    case decision   // replaces any of the above once snoozeCount > 2
+    case overdue    // level 3+ (repeats at 4), or any level once snoozeCount > 2: the overdue card
 }
 
 public enum NagAction: Equatable, Sendable {
@@ -53,7 +51,7 @@ public enum NagEngine {
             }
             let level = item.nagLevel < 2 ? 2 : min(item.nagLevel + 1, 4)
             set(level, now.addingTimeInterval(level == 4 ? settings.takeoverEvery : settings.escalateAfter))
-            let delivery: Delivery = item.snoozeCount > 2 ? .decision : level == 2 ? .banner : level == 3 ? .panel : .takeover
+            let delivery: Delivery = level == 2 && item.snoozeCount <= 2 ? .banner : .overdue
             actions.append(.deliver(id: id, delivery))
         }
         return actions
@@ -68,22 +66,12 @@ public enum NagEngine {
         return rule.matches(now, calendar: calendar) ? rule.time(on: now, calendar: calendar) : nil
     }
 
-    /// Drops one level for 30m and counts the snooze.
-    public static func snooze(_ item: Item, now: Date, settings: NagSettings) -> Item {
+    /// Drops one level for 30m (or `duration`, scaled like every timing) and counts the snooze.
+    public static func snooze(_ item: Item, now: Date, settings: NagSettings, for duration: TimeInterval? = nil) -> Item {
         var i = item
         i.nagLevel = max(item.nagLevel - 1, 0)
-        i.nextNagAt = now.addingTimeInterval(settings.snoozeFor)
+        i.nextNagAt = now.addingTimeInterval(duration.map { $0 * settings.timeScale } ?? settings.snoozeFor)
         i.snoozeCount += 1
-        return i
-    }
-
-    /// Clears the nag and moves the item to the top of Today. No timer.
-    public static func doItNow(_ item: Item, now: Date, settings: NagSettings) -> Item {
-        var i = item
-        i.nagLevel = 0
-        i.nextNagAt = now.addingTimeInterval(settings.snoozeFor)
-        i.isFocus = item.kind == .task
-        i.scheduledStart = now
         return i
     }
 
