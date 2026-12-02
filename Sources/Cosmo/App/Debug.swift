@@ -11,7 +11,7 @@ import SwiftUI
 /// -icon N          force menu bar icon state 0…4 (checks every state renders)
 /// -seed YES        insert sample items
 /// -openPanel YES   open the panel at launch
-/// -tab week|stats  start the panel on that tab
+/// -tab week|month|stats  start the panel on that tab (-showComing YES expands Coming up)
 /// -captureText S  open the capture pill in typing mode with S
 /// -captureSubmit YES  …and press Enter on it (end-to-end save, model included)
 /// -snapshotTakeover PATH  same, for the first drift card

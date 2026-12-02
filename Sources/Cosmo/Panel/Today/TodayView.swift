@@ -32,7 +32,7 @@ enum Fmt {
 
 struct TodayView: View {
     @Bindable var model: AppModel
-    @State private var showComing = false
+    @State private var showComing = UserDefaults.standard.bool(forKey: "showComing")   // -showComing YES for snapshots
 
     var body: some View {
         let g = model.groups

@@ -63,7 +63,7 @@ struct StatsView: View {
                 let top = Double(act.byCategory.first!.minutes)
                 VStack(alignment: .leading, spacing: 6) {
                     section("Where the time went")
-                    ForEach(act.byCategory.prefix(6), id: \.category) { c in
+                    ForEach(act.byCategory.filter { $0.minutes > 0 }.prefix(6), id: \.category) { c in   // under a minute rounds to "0m": noise
                         HStack(spacing: 8) {
                             Text(c.category).font(.system(size: 12)).frame(width: 64, alignment: .leading).lineLimit(1)
                             bar(Double(c.minutes) / max(top, 1), Self.color(c.category), Fmt.duration(c.minutes))

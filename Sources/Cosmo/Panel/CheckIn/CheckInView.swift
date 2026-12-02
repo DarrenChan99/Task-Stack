@@ -87,7 +87,7 @@ struct CheckInView: View {
         return VStack(alignment: .leading, spacing: 3) {
             Text("\(days)d").font(Theme.mono(17, .bold)).foregroundStyle(c)
             Text(r.item.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            Text(prep.isEmpty ? "due \(r.due.formatted(.dateTime.weekday(.abbreviated)))" : "prep \(prep.filter { $0.completedAt != nil }.count)/\(prep.count)").font(Theme.mono(9)).foregroundStyle(Theme.meta)
+            Text(prep.isEmpty ? "due \(r.due.formatted(r.due.timeIntervalSince(model.now) < 6 * 86_400 ? .dateTime.weekday(.abbreviated) : .dateTime.weekday(.abbreviated).month(.abbreviated).day()))" : "prep \(prep.filter { $0.completedAt != nil }.count)/\(prep.count)").font(Theme.mono(9)).foregroundStyle(Theme.meta)
             GeometryReader { g in
                 Capsule().fill(Color.white.opacity(0.1))
                 Capsule().fill(c).frame(width: g.size.width * done)
