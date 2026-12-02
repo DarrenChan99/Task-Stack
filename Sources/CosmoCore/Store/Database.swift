@@ -184,6 +184,26 @@ public final class Store: Sendable {
         }
     }
 
+    /// The item editor's Save. A new due date clears the nag (like reschedule); a changed estimate becomes the user's own.
+    public func edit(_ item: Item, title: String, due: Date?, estimate: Int, key: Bool) throws {
+        var i = item
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { i.title = t }
+        if due != item.dueAt {
+            i.dueAt = due
+            i.nagLevel = 0
+            i.nextNagAt = nil
+            i.snoozeCount = 0
+        }
+        if estimate != item.estimateMin {
+            i.estimateMin = estimate
+            i.estimateSource = .user
+        }
+        if key != item.isKey { i.weight = key ? max(item.weight, Item.keyWeight) : min(item.weight, Item.keyWeight - 1) }
+        guard i != item else { return }
+        try save(i)
+    }
+
     public func softDelete(_ ids: [Int64], at: Date) throws {
         try db.write { db in
             _ = try Item.filter(keys: ids).updateAll(db, Column("deletedAt").set(to: at), Column("nagLevel").set(to: 0),

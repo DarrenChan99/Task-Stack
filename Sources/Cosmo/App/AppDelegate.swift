@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onAddText = { [weak self] in self?.capture.save($0) }
         nags = NagScheduler(store: store, model: model, status: status, panel: panel)
         capture.focusCard = { [weak self] in self?.nags.takeover.focusIfVisible() ?? false }
-        model.onSnooze = { [weak self] item in item.id.map { self?.nags.snooze($0) } }
+        model.onReschedule = { [weak self] id, date in self?.nags.reschedule(id, to: date) }
         model.onItemsChanged = { [weak self] in self?.nags?.tick() }
         lockIn = LockInController(store: store)
         nags.lockIn = lockIn
@@ -94,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.start()
         nags.tick()
         Debug.iconSheetIfRequested()
+        Debug.editorIfRequested(model)
         nags.demoNudgeIfRequested()
         if !args.bool(forKey: "openPanel"), args.string(forKey: "captureText") == nil { ActivityMonitor.explainOnce() }
 

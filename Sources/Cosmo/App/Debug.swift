@@ -1,4 +1,6 @@
 import AppKit
+import CosmoCore
+import SwiftUI
 
 /// Debug launch arguments (`open build/Cosmo.app --args -fast YES`):
 /// -fast YES        nag timings in seconds instead of minutes
@@ -16,6 +18,7 @@ import AppKit
 /// -iconSheet PATH  render every menu bar icon state (×4, dark and light) to a PNG and quit
 /// -checkIn YES    with -openPanel, open on the daily check-in
 /// -snapshot PATH   render the open panel to a PNG and quit (for checking layout without screen access)
+/// -snapshotEditor PATH  render the item editor for the first open item (-editKind deadline|task|habit picks the kind)
 enum Debug {
     static var fast: Bool { UserDefaults.standard.bool(forKey: "fast") }
 
@@ -28,6 +31,19 @@ enum Debug {
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
             NSApp.terminate(nil)
         }
+    }
+
+    static func editorIfRequested(_ model: AppModel) {
+        guard UserDefaults.standard.string(forKey: "snapshotEditor") != nil else { return }
+        let kind = UserDefaults.standard.string(forKey: "editKind").flatMap(ItemKind.init(rawValue:))
+        guard let item = model.items.first(where: { $0.completedAt == nil && (kind == nil || $0.kind == kind) }) else { return }
+        let view = ItemEditor(item: item, model: model) {}.background(Color(white: 0.16))
+        let size = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: 300, height: 2000))
+        let panel = FloatingPanel(size: size)
+        panel.host(view)
+        panel.setContentSize(size)
+        panel.present(key: false)
+        snapshotIfRequested(panel, key: "snapshotEditor")
     }
 
     static func iconSheetIfRequested() {

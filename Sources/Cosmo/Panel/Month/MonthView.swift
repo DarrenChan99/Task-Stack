@@ -201,9 +201,10 @@ struct MonthView: View {
                 Text(load.minutes == 0 ? "Free" : Fmt.duration(load.minutes)).font(Theme.mono(12)).foregroundStyle(Theme.meta)
             }
             ForEach(events, id: \.id) { e in row("○", e.title, e.isAllDay ? "all day" : Fmt.time(e.start), Theme.meta).opacity(0.7) }
-            ForEach(load.keyItems, id: \.id) { KeyBadge(item: $0, now: model.now) }
+            ForEach(load.keyItems, id: \.id) { KeyBadge(item: $0, now: model.now).frame(maxWidth: .infinity, alignment: .leading).editable($0, model) }
             ForEach(load.items.filter { !($0.kind == .deadline && $0.isKey) }, id: \.id) { i in
                 row("●", i.title, Fmt.estimate(i.estimateMin), i.dueAt != nil && i.kind != .habit ? Theme.accent : Theme.dim)
+                    .editable(i, model)
             }
             if events.isEmpty && load.items.isEmpty {
                 Text("Nothing planned").font(.system(size: 12)).foregroundStyle(Theme.meta)

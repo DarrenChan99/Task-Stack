@@ -48,7 +48,8 @@ final class AppModel {
     @ObservationIgnored private var observer: AnyDatabaseCancellable?
     @ObservationIgnored private var clock: Timer?
     @ObservationIgnored var onCapture: () -> Void = {}
-    @ObservationIgnored var onSnooze: (Item) -> Void = { _ in }
+    /// Through NagScheduler, so a card showing for it goes away too.
+    @ObservationIgnored var onReschedule: (Int64, Date) -> Void = { _, _ in }
     @ObservationIgnored var onItemsChanged: () -> Void = {}
     @ObservationIgnored var onPanelHeight: (CGFloat) -> Void = { _ in }
     @ObservationIgnored var calendar: CalendarService?
@@ -164,7 +165,16 @@ final class AppModel {
         self.toast = nil
     }
 
-    func snooze(_ item: Item) { onSnooze(item) }
+    func reschedule(_ item: Item, to date: Date) { item.id.map { onReschedule($0, date) } }
+
+    /// The editor's Save. A Key change on a calendar deadline is also kept as the user's verdict, so sync doesn't undo it.
+    func edit(_ item: Item, title: String, due: Date?, estimate: Int, key: Bool) {
+        if item.calendarEventId != nil, key != item.isKey {
+            try? store.setCalendarVerdict(CalendarVerdict(key: CalendarTriage.key(item.title), verdict: .deadline, source: .user,
+                                                          weight: key ? max(item.weight, Item.keyWeight) : 1))
+        }
+        try? store.edit(item, title: title, due: due, estimate: estimate, key: key)
+    }
 
     // MARK: selection
 
@@ -190,8 +200,8 @@ final class AppModel {
         endSelection()
     }
 
-    func snoozeSelected() {
-        selectedItems.forEach(snooze)
+    func rescheduleSelected(to date: Date) {
+        for item in selectedItems where Reschedule.allowed(item) { reschedule(item, to: date) }
         endSelection()
     }
 

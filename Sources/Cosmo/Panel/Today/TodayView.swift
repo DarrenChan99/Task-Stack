@@ -84,7 +84,7 @@ struct TodayView: View {
                 if !upcoming.isEmpty {
                     Section(icon: showComing ? "chevron.down" : "chevron.right", tint: nil, name: "Coming up",
                             total: "\(upcoming.count)") {
-                        if showComing { VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, now: model.now) } } }
+                        if showComing { VStack(spacing: 0) { ForEach(upcoming) { ComingUpLine(row: $0, model: model) } } }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showComing.toggle() } }
@@ -242,15 +242,21 @@ private struct PressShrink: ButtonStyle {
     }
 }
 
-/// select · snooze · delete, shown on hover.
+/// reschedule · delete, shown on hover. (⌘-click selects.)
 private struct HoverActions: View {
     let item: Item
     @Bindable var model: AppModel
 
     var body: some View {
         HStack(spacing: 2) {
-            icon("square", "Select") { model.toggleSelect(item) }
-            if item.completedAt == nil { icon("alarm", "Snooze") { model.snooze(item) } }
+            if item.completedAt == nil, Reschedule.allowed(item) {
+                Menu { RescheduleItems(item: item, model: model) } label: {
+                    Image(systemName: "calendar").font(.system(size: 12.5)).foregroundStyle(Theme.text.opacity(0.75))
+                        .frame(width: 26, height: 26).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(HoverIconStyle()).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Reschedule").help("Reschedule")
+            }
             icon("trash", "Delete") { model.delete([item.id!]) }
         }
     }
@@ -272,34 +278,6 @@ private struct HoverIconStyle: ButtonStyle {
         configuration.label
             .background(Color.white.opacity(hover || configuration.isPressed ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
             .onHover { hover = $0 }
-    }
-}
-
-/// Rows with snoozeCount > 2 get the red inset outline. No label.
-private struct Ignored: ViewModifier {
-    let on: Bool
-    let radius: CGFloat
-    func body(content: Content) -> some View {
-        if on {
-            content
-                .background(Theme.red.opacity(0.06), in: RoundedRectangle(cornerRadius: radius))
-                .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.red.opacity(0.85), lineWidth: 1.5))
-        } else {
-            content
-        }
-    }
-}
-
-/// ⌘-click enters multi-select; a plain click while selecting toggles the row.
-private struct RowClicks: ViewModifier {
-    let item: Item
-    @Bindable var model: AppModel
-    func body(content: Content) -> some View {
-        content
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if model.selecting || NSEvent.modifierFlags.contains(.command) { model.toggleSelect(item) }
-            }
     }
 }
 
@@ -328,14 +306,13 @@ private struct FocusCard: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(Theme.amber.opacity(hover || model.selection.contains(item.id ?? -1) ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.amber.opacity(0.28)))
-        .modifier(Ignored(on: item.snoozeCount > 2 && !done, radius: 16))
         .opacity(done ? 0.7 : 1)
         .onHover { hover = $0 }
-        .modifier(RowClicks(item: item, model: model))
+        .editable(item, model, select: true)
     }
 }
 
-/// One Key deadline in the Coming up strip; right-click stops or resumes its daily prep.
+/// One Key deadline in the Coming up strip: click to edit; right-click also stops or resumes its daily prep.
 private struct KeyRow: View {
     let item: Item
     @Bindable var model: AppModel
@@ -346,8 +323,7 @@ private struct KeyRow: View {
             Spacer()
             if item.prepMin == 0 { Text("no prep").font(Theme.mono(11)).foregroundStyle(Theme.meta) }
         }
-        .contentShape(Rectangle())
-        .contextMenu {
+        .editable(item, model) {
             if item.prepMin == 0 { Button("Resume prep") { model.setPrepStopped(item, false) } }
             else { Button("Stop prep") { model.setPrepStopped(item, true) } }
         }
@@ -437,9 +413,8 @@ private struct TaskRow: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(Color.white.opacity(picked ? 0.1 : hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 12))
-        .modifier(Ignored(on: item.snoozeCount > 2 && !done, radius: 12))
         .onHover { hover = $0 }
-        .modifier(RowClicks(item: item, model: model))
+        .editable(item, model, select: true)
     }
 
     @ViewBuilder private var trailing: some View {
@@ -464,13 +439,18 @@ private struct TaskRow: View {
     }
 }
 
-/// Items show their estimate; calendar events are read-only with a calendar-colour dot and their time.
+/// Items show their estimate and open the editor on click; calendar events are read-only with a calendar-colour dot and their time.
 struct ComingUpLine: View {
     let row: UpcomingRow
-    let now: Date
+    @Bindable var model: AppModel
 
     var body: some View {
-        HStack(spacing: 10) {
+        if case .item(let item) = row { line.editable(item, model) } else { line }
+    }
+
+    private var line: some View {
+        let now = model.now
+        return HStack(spacing: 10) {
             let today = Calendar.current.isDate(row.date, inSameDayAs: now)
             Text(today ? "Today" : Fmt.weekday(row.date)).font(Theme.mono(12)).foregroundStyle(Theme.meta)
                 .frame(width: 42, alignment: .leading)
@@ -503,7 +483,8 @@ private struct BottomPill: View {
                     Text("\(model.selection.count) selected").font(.system(size: 13, weight: .semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Done") { model.completeSelected() }.buttonStyle(pillButton)
-                    Button("Snooze") { model.snoozeSelected() }.buttonStyle(pillButton)
+                    Button("Tomorrow") { model.rescheduleSelected(to: Reschedule.options().first { $0.label.hasPrefix("Tomorrow") }!.date) }
+                        .buttonStyle(pillButton).help("Move the selected items to tomorrow 9am")
                     Button { model.delete(Array(model.selection)) } label: { Image(systemName: "trash").frame(width: 30, height: 30).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel("Delete selected")
                 }
